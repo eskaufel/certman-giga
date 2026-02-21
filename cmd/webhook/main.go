@@ -7,7 +7,9 @@ import (
 	"os"
 
 	extapi "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/cert-manager/cert-manager/pkg/acme/webhook/apis/acme/v1alpha1"
 	"github.com/cert-manager/cert-manager/pkg/acme/webhook/cmd"
@@ -62,7 +64,9 @@ func setupOTEL() error {
 	return nil
 }
 
-type gigahostDNSProviderSolver struct{}
+type gigahostDNSProviderSolver struct{
+	kubeClient *kubernetes.Clientset
+}
 
 type gigahostDNSProviderConfig struct {
 	APIToken           string                   `json:"apiToken"`
@@ -135,6 +139,11 @@ func (c *gigahostDNSProviderSolver) CleanUp(ch *v1alpha1.ChallengeRequest) error
 }
 
 func (c *gigahostDNSProviderSolver) Initialize(kubeClientConfig *rest.Config, stopCh <-chan struct{}) error {
+	client, err := kubernetes.NewForConfig(kubeClientConfig)
+	if err != nil {
+		return fmt.Errorf("failed to create Kubernetes client: %w", err)
+	}
+	c.kubeClient = client
 	return nil
 }
 
@@ -147,18 +156,22 @@ func (c *gigahostDNSProviderSolver) getAPIToken(ch *v1alpha1.ChallengeRequest, c
 		return "", fmt.Errorf("neither apiToken nor apiTokenSecretRef is set")
 	}
 
-	sec, err := loadSecret(ch.ResourceNamespace, cfg.APITokenSecretRef.Name)
-	if err != nil {
-		return "", fmt.Errorf("failed to load secret %s/%s: %w",
-			ch.ResourceNamespace, cfg.APITokenSecretRef.Name, err)
-	}
-
 	key := cfg.APITokenSecretRef.Key
 	if key == "" {
 		key = "api-token"
 	}
 
-	token, ok := sec[key]
+	secret, err := c.kubeClient.CoreV1().Secrets(ch.ResourceNamespace).Get(
+		context.Background(),
+		cfg.APITokenSecretRef.Name,
+		metav1.GetOptions{},
+	)
+	if err != nil {
+		return "", fmt.Errorf("failed to get secret %s/%s: %w",
+			ch.ResourceNamespace, cfg.APITokenSecretRef.Name, err)
+	}
+
+	token, ok := secret.Data[key]
 	if !ok {
 		return "", fmt.Errorf("key %s not found in secret %s/%s",
 			key, ch.ResourceNamespace, cfg.APITokenSecretRef.Name)
@@ -192,11 +205,4 @@ func loadConfig(cfgJSON *extapi.JSON) (*gigahostDNSProviderConfig, error) {
 	}
 
 	return cfg, nil
-}
-
-func loadSecret(namespace, name string) (map[string][]byte, error) {
-	// This is a simplified version. In production, you would use the Kubernetes client
-	// to fetch the secret. For now, we'll return an error as the actual implementation
-	// requires the Kubernetes client to be properly initialized in the Initialize method.
-	return nil, fmt.Errorf("secret loading not yet implemented - use Initialize method to set up K8s client")
 }
