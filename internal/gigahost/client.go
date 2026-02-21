@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -71,8 +72,8 @@ func NewClient(apiToken string, meter metric.Meter) *Client {
 			metric.WithDescription("Number of DNS records created"),
 		)
 		if err != nil {
-			// Log error but continue
-			fmt.Printf("failed to create records_created metric: %v\n", err)
+			// Log error but continue - metrics are optional
+			log.Printf("WARNING: failed to create records_created metric: %v", err)
 		}
 
 		client.recordsDeleted, err = meter.Int64Counter(
@@ -80,7 +81,7 @@ func NewClient(apiToken string, meter metric.Meter) *Client {
 			metric.WithDescription("Number of DNS records deleted"),
 		)
 		if err != nil {
-			fmt.Printf("failed to create records_deleted metric: %v\n", err)
+			log.Printf("WARNING: failed to create records_deleted metric: %v", err)
 		}
 
 		client.apiCallDuration, err = meter.Float64Histogram(
@@ -89,7 +90,7 @@ func NewClient(apiToken string, meter metric.Meter) *Client {
 			metric.WithUnit("s"),
 		)
 		if err != nil {
-			fmt.Printf("failed to create api_call_duration metric: %v\n", err)
+			log.Printf("WARNING: failed to create api_call_duration metric: %v", err)
 		}
 	}
 
