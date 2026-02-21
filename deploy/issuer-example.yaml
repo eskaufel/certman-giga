@@ -1,0 +1,22 @@
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: gigahost-issuer
+  namespace: default
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: your-email@example.com
+    privateKeySecretRef:
+      name: gigahost-issuer-account-key
+    solvers:
+      - dns01:
+          webhook:
+            groupName: acme.gigahost.no
+            solverName: gigahost
+            config:
+              apiTokenSecretRef:
+                name: gigahost-api-token
+                key: api-token
+              ttl: 300
+              propagationTimeout: 120
