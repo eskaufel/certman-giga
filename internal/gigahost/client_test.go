@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"go.opentelemetry.io/otel"
@@ -12,24 +13,24 @@ import (
 
 func TestClient_CreateTXTRecord(t *testing.T) {
 	tests := []struct {
-		name           string
-		zone           string
-		recordName     string
-		value          string
-		ttl            int
+		name            string
+		zone            string
+		recordName      string
+		value           string
+		ttl             int
 		existingRecords []DNSRecord
-		wantErr        bool
-		expectCreate   bool
+		wantErr         bool
+		expectCreate    bool
 	}{
 		{
-			name:         "create new record",
-			zone:         "example.com",
-			recordName:   "_acme-challenge",
-			value:        "test-value",
-			ttl:          300,
+			name:            "create new record",
+			zone:            "example.com",
+			recordName:      "_acme-challenge",
+			value:           "test-value",
+			ttl:             300,
 			existingRecords: []DNSRecord{},
-			wantErr:      false,
-			expectCreate: true,
+			wantErr:         false,
+			expectCreate:    true,
 		},
 		{
 			name:       "record already exists",
@@ -39,11 +40,11 @@ func TestClient_CreateTXTRecord(t *testing.T) {
 			ttl:        300,
 			existingRecords: []DNSRecord{
 				{
-					ID:      "rec123",
-					Type:    "TXT",
-					Name:    "_acme-challenge",
-					Content: "test-value",
-					TTL:     300,
+					RecordID:    "rec123",
+					RecordType:  "TXT",
+					RecordName:  "_acme-challenge",
+					RecordValue: "test-value",
+					RecordTTL:   300,
 				},
 			},
 			wantErr:      false,
@@ -55,26 +56,38 @@ func TestClient_CreateTXTRecord(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			createCalled := false
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				switch r.Method {
-				case "GET":
+				w.Header().Set("Content-Type", "application/json")
+				
+				switch {
+				case r.Method == "GET" && strings.Contains(r.URL.Path, "/dns/zones") && !strings.Contains(r.URL.Path, "/records"):
+					// Get zones endpoint
+					resp := DNSZonesResponse{
+						Data: []DNSZone{
+							{ZoneID: "123", ZoneName: tt.zone},
+						},
+					}
+					resp.Meta.Status = 200
+					resp.Meta.StatusMessage = "200 OK"
+					json.NewEncoder(w).Encode(resp)
+					
+				case r.Method == "GET" && strings.Contains(r.URL.Path, "/records"):
 					// List records endpoint
 					resp := DNSRecordsResponse{
-						Records: tt.existingRecords,
+						Data: tt.existingRecords,
 					}
-					w.Header().Set("Content-Type", "application/json")
+					resp.Meta.Status = 200
+					resp.Meta.StatusMessage = "200 OK"
 					json.NewEncoder(w).Encode(resp)
-				case "POST":
+					
+				case r.Method == "PUT" && strings.Contains(r.URL.Path, "/records"):
 					// Create record endpoint
 					createCalled = true
-					w.Header().Set("Content-Type", "application/json")
 					w.WriteHeader(http.StatusCreated)
-					json.NewEncoder(w).Encode(DNSRecord{
-						ID:      "rec456",
-						Type:    "TXT",
-						Name:    tt.recordName,
-						Content: tt.value,
-						TTL:     tt.ttl,
-					})
+					resp := APIResponse{}
+					resp.Meta.Status = 201
+					resp.Meta.StatusMessage = "201 Created"
+					json.NewEncoder(w).Encode(resp)
+					
 				default:
 					w.WriteHeader(http.StatusMethodNotAllowed)
 				}
@@ -115,11 +128,11 @@ func TestClient_DeleteTXTRecord(t *testing.T) {
 			value:      "test-value",
 			existingRecords: []DNSRecord{
 				{
-					ID:      "rec123",
-					Type:    "TXT",
-					Name:    "_acme-challenge",
-					Content: "test-value",
-					TTL:     300,
+					RecordID:    "rec123",
+					RecordType:  "TXT",
+					RecordName:  "_acme-challenge",
+					RecordValue: "test-value",
+					RecordTTL:   300,
 				},
 			},
 			wantErr:      false,
@@ -141,18 +154,18 @@ func TestClient_DeleteTXTRecord(t *testing.T) {
 			value:      "test-value-1",
 			existingRecords: []DNSRecord{
 				{
-					ID:      "rec123",
-					Type:    "TXT",
-					Name:    "_acme-challenge",
-					Content: "test-value-1",
-					TTL:     300,
+					RecordID:    "rec123",
+					RecordType:  "TXT",
+					RecordName:  "_acme-challenge",
+					RecordValue: "test-value-1",
+					RecordTTL:   300,
 				},
 				{
-					ID:      "rec456",
-					Type:    "TXT",
-					Name:    "_acme-challenge",
-					Content: "test-value-2",
-					TTL:     300,
+					RecordID:    "rec456",
+					RecordType:  "TXT",
+					RecordName:  "_acme-challenge",
+					RecordValue: "test-value-2",
+					RecordTTL:   300,
 				},
 			},
 			wantErr:      false,
@@ -164,18 +177,34 @@ func TestClient_DeleteTXTRecord(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			deleteCalled := false
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				switch r.Method {
-				case "GET":
+				w.Header().Set("Content-Type", "application/json")
+				
+				switch {
+				case r.Method == "GET" && strings.Contains(r.URL.Path, "/dns/zones") && !strings.Contains(r.URL.Path, "/records"):
+					// Get zones endpoint
+					resp := DNSZonesResponse{
+						Data: []DNSZone{
+							{ZoneID: "123", ZoneName: tt.zone},
+						},
+					}
+					resp.Meta.Status = 200
+					resp.Meta.StatusMessage = "200 OK"
+					json.NewEncoder(w).Encode(resp)
+					
+				case r.Method == "GET" && strings.Contains(r.URL.Path, "/records"):
 					// List records endpoint
 					resp := DNSRecordsResponse{
-						Records: tt.existingRecords,
+						Data: tt.existingRecords,
 					}
-					w.Header().Set("Content-Type", "application/json")
+					resp.Meta.Status = 200
+					resp.Meta.StatusMessage = "200 OK"
 					json.NewEncoder(w).Encode(resp)
-				case "DELETE":
+					
+				case r.Method == "DELETE":
 					// Delete record endpoint
 					deleteCalled = true
 					w.WriteHeader(http.StatusNoContent)
+					
 				default:
 					w.WriteHeader(http.StatusMethodNotAllowed)
 				}
@@ -203,10 +232,10 @@ func TestClient_APIError(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusUnauthorized)
-		json.NewEncoder(w).Encode(ErrorResponse{
-			Message: "Invalid API token",
-			Code:    "UNAUTHORIZED",
-		})
+		resp := APIResponse{}
+		resp.Meta.Status = 401
+		resp.Meta.StatusMessage = "Unauthorized"
+		json.NewEncoder(w).Encode(resp)
 	}))
 	defer server.Close()
 

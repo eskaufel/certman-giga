@@ -137,10 +137,13 @@ The implementation includes:
 
 ## API Documentation
 
-The webhook uses the Gigahost API endpoints:
-- `GET /v1/domains/{zone}/records` - List DNS records
-- `POST /v1/domains/{zone}/records` - Create DNS record
-- `DELETE /v1/domains/{zone}/records/{id}` - Delete DNS record
+The webhook uses the Gigahost API (base URL: `https://api.gigahost.no/api/v0`):
+- `GET /dns/zones` - List DNS zones
+- `GET /dns/zones/{zone_id}/records` - List DNS records for a zone
+- `PUT /dns/zones/{zone_id}/records` - Create DNS record
+- `DELETE /dns/zones/{zone_id}/records/{record_id}` - Delete DNS record
+
+See the [official Gigahost API documentation](https://gigahost.no/api-dokumentasjon) for more details.
 
 ## License
 
