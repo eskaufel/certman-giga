@@ -68,7 +68,7 @@ func TestClient_CreateTXTRecord(t *testing.T) {
 					}
 					resp.Meta.Status = 200
 					resp.Meta.StatusMessage = "200 OK"
-					json.NewEncoder(w).Encode(resp)
+					_ = json.NewEncoder(w).Encode(resp)
 					
 				case r.Method == "GET" && strings.Contains(r.URL.Path, "/records"):
 					// List records endpoint
@@ -77,7 +77,7 @@ func TestClient_CreateTXTRecord(t *testing.T) {
 					}
 					resp.Meta.Status = 200
 					resp.Meta.StatusMessage = "200 OK"
-					json.NewEncoder(w).Encode(resp)
+					_ = json.NewEncoder(w).Encode(resp)
 					
 				case r.Method == "PUT" && strings.Contains(r.URL.Path, "/records"):
 					// Create record endpoint
@@ -86,7 +86,7 @@ func TestClient_CreateTXTRecord(t *testing.T) {
 					resp := APIResponse{}
 					resp.Meta.Status = 201
 					resp.Meta.StatusMessage = "201 Created"
-					json.NewEncoder(w).Encode(resp)
+					_ = json.NewEncoder(w).Encode(resp)
 					
 				default:
 					w.WriteHeader(http.StatusMethodNotAllowed)
@@ -189,7 +189,7 @@ func TestClient_DeleteTXTRecord(t *testing.T) {
 					}
 					resp.Meta.Status = 200
 					resp.Meta.StatusMessage = "200 OK"
-					json.NewEncoder(w).Encode(resp)
+					_ = json.NewEncoder(w).Encode(resp)
 					
 				case r.Method == "GET" && strings.Contains(r.URL.Path, "/records"):
 					// List records endpoint
@@ -198,7 +198,7 @@ func TestClient_DeleteTXTRecord(t *testing.T) {
 					}
 					resp.Meta.Status = 200
 					resp.Meta.StatusMessage = "200 OK"
-					json.NewEncoder(w).Encode(resp)
+					_ = json.NewEncoder(w).Encode(resp)
 					
 				case r.Method == "DELETE":
 					// Delete record endpoint
@@ -235,7 +235,7 @@ func TestClient_APIError(t *testing.T) {
 		resp := APIResponse{}
 		resp.Meta.Status = 401
 		resp.Meta.StatusMessage = "Unauthorized"
-		json.NewEncoder(w).Encode(resp)
+		_ = json.NewEncoder(w).Encode(resp)
 	}))
 	defer server.Close()
 

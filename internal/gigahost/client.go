@@ -307,7 +307,7 @@ func (c *Client) doRequest(ctx context.Context, method, url string, reqBody, res
 	if err != nil {
 		return fmt.Errorf("request failed: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	// Read the response body
 	respData, err := io.ReadAll(resp.Body)

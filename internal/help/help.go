@@ -10,7 +10,7 @@ const Version = "0.1.0"
 
 // Print writes the help text for certman-giga to w.
 func Print(w io.Writer) {
-	fmt.Fprintf(w, `certman-giga %s - cert-manager ACME DNS webhook for Gigahost
+	_, _ = fmt.Fprintf(w, `certman-giga %s - cert-manager ACME DNS webhook for Gigahost
 
 USAGE:
   webhook [flags]
