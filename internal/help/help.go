@@ -1,0 +1,42 @@
+package help
+
+import (
+	"fmt"
+	"io"
+	"os"
+)
+
+const Version = "0.1.0"
+
+// Print writes the help text for certman-giga to w.
+func Print(w io.Writer) {
+	fmt.Fprintf(w, `certman-giga %s - cert-manager ACME DNS webhook for Gigahost
+
+USAGE:
+  webhook [flags]
+
+DESCRIPTION:
+  certman-giga is a cert-manager ACME DNS01 solver webhook that creates
+  and cleans up TXT records via the Gigahost DNS API. It is deployed as
+  a Kubernetes pod alongside cert-manager and configured via an Issuer or
+  ClusterIssuer resource.
+
+ENVIRONMENT:
+  GROUP_NAME   ACME solver group name (default: acme.gigahost.no)
+
+CONFIGURATION:
+  The webhook reads its API token from a Kubernetes Secret referenced by
+  the Issuer/ClusterIssuer spec. Set apiTokenSecretRef in the issuer config
+  to point to a secret containing the key "api-token".
+
+LINKS:
+  Docs:   https://github.com/eskaufel/certman-giga/blob/main/INSTALL.md
+  Source: https://github.com/eskaufel/certman-giga
+`, Version)
+}
+
+// PrintAndExit writes help to stdout then exits 0.
+func PrintAndExit() {
+	Print(os.Stdout)
+	os.Exit(0)
+}
