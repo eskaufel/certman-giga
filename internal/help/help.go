@@ -6,17 +6,20 @@ import (
 	"os"
 )
 
-const Version = "0.1.0"
+const (
+	Version     = "0.1.0"
+	CommandName = "certman-giga"
+)
 
 // Print writes the help text for certman-giga to w.
 func Print(w io.Writer) {
-	_, _ = fmt.Fprintf(w, `certman-giga %s - cert-manager ACME DNS webhook for Gigahost
+	_, _ = fmt.Fprintf(w, `%s %s - cert-manager ACME DNS webhook for Gigahost
 
 USAGE:
-  webhook [flags]
+  %s [flags]
 
 DESCRIPTION:
-  certman-giga is a cert-manager ACME DNS01 solver webhook that creates
+  %s is a cert-manager ACME DNS01 solver webhook that creates
   and cleans up TXT records via the Gigahost DNS API. It is deployed as
   a Kubernetes pod alongside cert-manager and configured via an Issuer or
   ClusterIssuer resource.
@@ -32,11 +35,22 @@ CONFIGURATION:
 LINKS:
   Docs:   https://github.com/eskaufel/certman-giga/blob/main/INSTALL.md
   Source: https://github.com/eskaufel/certman-giga
-`, Version)
+`, CommandName, Version, CommandName, CommandName)
+}
+
+// PrintVersion writes the version string to w.
+func PrintVersion(w io.Writer) {
+	_, _ = fmt.Fprintf(w, "%s version %s\n", CommandName, Version)
 }
 
 // PrintAndExit writes help to stdout then exits 0.
 func PrintAndExit() {
 	Print(os.Stdout)
+	os.Exit(0)
+}
+
+// PrintVersionAndExit writes the version to stdout then exits 0.
+func PrintVersionAndExit() {
+	PrintVersion(os.Stdout)
 	os.Exit(0)
 }

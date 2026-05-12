@@ -40,8 +40,13 @@ func init() {
 }
 
 func main() {
-	if len(os.Args) > 1 && (os.Args[1] == "--help" || os.Args[1] == "-h" || os.Args[1] == "help") {
-		help.PrintAndExit()
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "--help", "-h", "help":
+			help.PrintAndExit()
+		case "--version", "-v", "version":
+			help.PrintVersionAndExit()
+		}
 	}
 
 	if err := setupOTEL(); err != nil {
