@@ -11,7 +11,11 @@ class NamespaceTest < Minitest::Test
       "--set", "createIssuerExample=true", *values
     )
     assert status.success?, output
-    YAML.safe_load_stream(output).compact
+    YAML.parse_stream(output).children.map do |document|
+      stream = Psych::Nodes::Stream.new
+      stream.children << document
+      YAML.safe_load(stream.to_yaml)
+    end.compact
   end
 
   def resource(resources, kind)
