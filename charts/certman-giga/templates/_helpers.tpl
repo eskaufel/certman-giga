@@ -36,6 +36,22 @@ Cluster resource namespace for ClusterIssuer secrets.
 {{- end }}
 
 {{/*
+Derive the controller ServiceAccount from the cert-manager chart's default fullname.
+*/}}
+{{- define "certman-giga.certManagerServiceAccountName" -}}
+{{- if .Values.certManager.serviceAccountName -}}
+{{- .Values.certManager.serviceAccountName -}}
+{{- else -}}
+{{- $releaseName := required "certManager.releaseName must be set when certManager.serviceAccountName is empty" .Values.certManager.releaseName -}}
+{{- if contains "cert-manager" $releaseName -}}
+{{- $releaseName | trunc 63 | trimSuffix "-" -}}
+{{- else -}}
+{{- printf "%s-cert-manager" $releaseName | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+{{- end -}}
+{{- end }}
+
+{{/*
 Create chart name and version as used by the chart label.
 */}}
 {{- define "certman-giga.chart" -}}

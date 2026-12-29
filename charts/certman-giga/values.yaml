@@ -113,9 +113,12 @@ certManager:
   # Cluster resource namespace configured in cert-manager (for ClusterIssuer secrets).
   # Defaults to the release namespace; set explicitly if cert-manager uses another namespace.
   namespace: ""
-  # Namespace and name of the cert-manager controller ServiceAccount.
-  serviceAccountNamespace: cert-manager
-  serviceAccountName: cert-manager
+  # Helm release name used to install cert-manager.
+  releaseName: cert-manager
+  # Namespace of the cert-manager controller ServiceAccount; defaults to the release namespace.
+  serviceAccountNamespace: ""
+  # Override the derived name if cert-manager uses a custom ServiceAccount.
+  serviceAccountName: ""
 
 # Optional: Create an example ClusterIssuer
 createIssuerExample: false

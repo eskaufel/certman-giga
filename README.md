@@ -138,6 +138,9 @@ The Helm chart is located in `charts/certman-giga/`. See the [chart README](char
 | `tls.create` | Create a private CA and serving certificate with cert-manager | `true` |
 | `tls.secretName` | Serving certificate Secret name | release fullname + `-webhook-tls` |
 | `certManager.namespace` | cert-manager cluster resource namespace for ClusterIssuer Secrets and their RBAC | Release namespace |
+| `certManager.releaseName` | cert-manager Helm release name, used to derive its controller ServiceAccount | `cert-manager` |
+| `certManager.serviceAccountNamespace` | Namespace of the cert-manager controller ServiceAccount | Release namespace |
+| `certManager.serviceAccountName` | Override the derived cert-manager controller ServiceAccount name | `""` (derived) |
 | `createIssuerExample` | Create example ClusterIssuer | `false` |
 
 ## Publishing
