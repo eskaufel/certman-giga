@@ -14,7 +14,7 @@ Next steps:
    cluster resource namespace (if not already using an existing or chart-created secret):
    kubectl create secret generic gigahost-api-token \
      --from-literal=api-token=YOUR_GIGAHOST_API_TOKEN \
-     -n {{ .Values.certManager.namespace }}
+     -n {{ include "certman-giga.clusterResourceNamespace" . }}
 
 2. Create a ClusterIssuer or Issuer referencing the webhook:
    groupName: {{ .Values.gigahost.groupName }}

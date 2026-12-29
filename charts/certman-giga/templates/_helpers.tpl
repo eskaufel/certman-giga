@@ -22,6 +22,13 @@ Create a default fully qualified app name.
 {{- end }}
 
 {{/*
+Cluster resource namespace for ClusterIssuer secrets.
+*/}}
+{{- define "certman-giga.clusterResourceNamespace" -}}
+{{- default .Release.Namespace .Values.certManager.namespace }}
+{{- end }}
+
+{{/*
 Create chart name and version as used by the chart label.
 */}}
 {{- define "certman-giga.chart" -}}
