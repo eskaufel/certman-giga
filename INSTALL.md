@@ -1,60 +1,46 @@
 # Installation Guide
 
-This guide walks you through installing and configuring the cert-manager Gigahost DNS webhook.
+This guide installs the cert-manager Gigahost DNS-01 webhook using the plain Kubernetes manifests in `deploy/`.
 
 ## Prerequisites
 
-1. **Kubernetes cluster** - Version 1.21 or later
-2. **cert-manager** - Version 1.13.0 or later must be installed
-3. **Gigahost API token** - Obtain from your Gigahost account
+1. A Kubernetes version supported by the cert-manager release you install.
+2. `kubectl` access to the cluster.
+3. A Gigahost API key with read/write access to the DNS zones used for certificates.
+4. A registry accessible by the cluster, or a local image-loading process for your Kubernetes distribution.
+
+The examples use cert-manager v1.22.0 and the `cert-manager` namespace. If your cert-manager installation uses a different cluster resource namespace, adjust the Secret and RBAC namespaces accordingly.
 
 ## Step 1: Install cert-manager
 
-If cert-manager is not already installed:
-
 ```bash
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.3/cert-manager.yaml
+kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.22.0/cert-manager.yaml
 ```
 
-Wait for cert-manager to be ready:
+Wait for cert-manager and its CA injector:
 
 ```bash
-kubectl wait --for=condition=Available --timeout=300s \
-  -n cert-manager deployment/cert-manager-webhook
+kubectl wait --for=condition=Available --timeout=300s -n cert-manager \
+  deployment/cert-manager \
+  deployment/cert-manager-webhook \
+  deployment/cert-manager-cainjector
 ```
 
-## Step 2: Build and Deploy the Webhook
-
-### Build the Docker image
+## Step 2: Build and publish the webhook image
 
 ```bash
-# Build the image
 docker build -t certman-giga-webhook:latest .
-
-# Tag and push to your registry
-docker tag certman-giga-webhook:latest your-registry/certman-giga-webhook:latest
-docker push your-registry/certman-giga-webhook:latest
+docker tag certman-giga-webhook:latest YOUR_REGISTRY/certman-giga-webhook:latest
+docker push YOUR_REGISTRY/certman-giga-webhook:latest
 ```
 
-### Deploy to Kubernetes
+Replace `image: certman-giga-webhook:latest` in `deploy/deployment.yaml` with the pushed image reference. The manifest value is a placeholder; a cluster cannot pull an image that exists only on your workstation.
 
-```bash
-# Create namespace if not exists (cert-manager usually creates this)
-kubectl create namespace cert-manager --dry-run=client -o yaml | kubectl apply -f -
+For a local cluster, load the image using the mechanism provided by that cluster instead of pushing it.
 
-# Deploy RBAC resources
-kubectl apply -f deploy/rbac.yaml
+## Step 3: Create the API token Secret
 
-# Deploy the service
-kubectl apply -f deploy/service.yaml
-
-# Update deployment image if needed, then deploy
-kubectl apply -f deploy/deployment.yaml
-```
-
-## Step 3: Create API Token Secret
-
-Create a secret containing your Gigahost API token:
+For the default ClusterIssuer example:
 
 ```bash
 kubectl create secret generic gigahost-api-token \
@@ -62,32 +48,97 @@ kubectl create secret generic gigahost-api-token \
   -n cert-manager
 ```
 
-Or using a YAML file:
+The equivalent manifest is in `deploy/secret-example.yaml`. Do not commit a real token to the repository.
 
-```yaml
-# deploy/secret.yaml
-apiVersion: v1
-kind: Secret
-metadata:
-  name: gigahost-api-token
-  namespace: cert-manager
-type: Opaque
-stringData:
-  api-token: "YOUR_GIGAHOST_API_TOKEN"
-```
+For a namespaced Issuer, use the Issuer namespace instead; see Step 5.
+
+## Step 4: Deploy the webhook
+
+Apply the resources in this order:
 
 ```bash
-kubectl apply -f deploy/secret.yaml
+kubectl apply -f deploy/rbac.yaml
+kubectl apply -f deploy/pki.yaml
+kubectl apply -f deploy/service.yaml
+kubectl apply -f deploy/deployment.yaml
+kubectl apply -f deploy/apiservice.yaml
 ```
 
-## Step 4: Create an Issuer
+The resources provide:
 
-Create a cert-manager Issuer or ClusterIssuer:
+- `rbac.yaml`: Secret access, aggregated API server authentication, and permission for cert-manager to submit challenges.
+- `pki.yaml`: a private CA and the webhook serving certificate.
+- `service.yaml` and `deployment.yaml`: the HTTPS webhook endpoint on port 443.
+- `apiservice.yaml`: registration of `v1alpha1.acme.gigahost.no` and CA-bundle injection.
 
-### For namespace-scoped Issuer:
+After editing the image reference, you can also run `make deploy` to apply these five manifests.
+
+Verify the installation:
+
+```bash
+kubectl wait --for=condition=Available --timeout=300s \
+  -n cert-manager deployment/certman-giga-webhook
+kubectl get certificate -n cert-manager
+kubectl get apiservice v1alpha1.acme.gigahost.no
+kubectl logs -n cert-manager deployment/certman-giga-webhook
+```
+
+The serving certificate must be Ready and the APIService must be Available before cert-manager can use the solver.
+
+## Step 5: Configure an Issuer
+
+### ClusterIssuer (default example)
+
+Edit the email address in `deploy/issuer-example.yaml` and apply it:
+
+```bash
+kubectl apply -f deploy/issuer-example.yaml
+```
+
+The example is a ClusterIssuer. cert-manager reads its referenced Secret from the configured cluster resource namespace, which is `cert-manager` in this guide.
+
+### Namespaced Issuer
+
+For an Issuer in `default`, create the Secret in `default`:
+
+```bash
+kubectl create secret generic gigahost-api-token \
+  --from-literal=api-token=YOUR_GIGAHOST_API_TOKEN \
+  -n default
+```
+
+Grant the webhook ServiceAccount read access to that specific Secret in the Issuer namespace:
 
 ```yaml
-# issuer.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: certman-giga-webhook:secret-reader
+  namespace: default
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["gigahost-api-token"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: certman-giga-webhook:secret-reader
+  namespace: default
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: certman-giga-webhook:secret-reader
+subjects:
+  - kind: ServiceAccount
+    name: certman-giga-webhook
+    namespace: cert-manager
+```
+
+Save and apply that RBAC manifest, then create the Issuer:
+
+```yaml
 apiVersion: cert-manager.io/v1
 kind: Issuer
 metadata:
@@ -95,47 +146,10 @@ metadata:
   namespace: default
 spec:
   acme:
-    # Use Let's Encrypt production server
     server: https://acme-v02.api.letsencrypt.org/directory
-    
-    # Your email address for ACME account
     email: your-email@example.com
-    
-    # Secret to store ACME account private key
     privateKeySecretRef:
       name: gigahost-issuer-account-key
-    
-    solvers:
-      - dns01:
-          webhook:
-            # Must match the GROUP_NAME in deployment
-            groupName: acme.gigahost.no
-            solverName: gigahost
-            config:
-              # Reference to the API token secret
-              apiTokenSecretRef:
-                name: gigahost-api-token
-                key: api-token
-              # TTL for DNS records (optional, default: 300)
-              ttl: 300
-              # Propagation timeout (optional, default: 120)
-              propagationTimeout: 120
-```
-
-### For cluster-wide ClusterIssuer:
-
-```yaml
-# cluster-issuer.yaml
-apiVersion: cert-manager.io/v1
-kind: ClusterIssuer
-metadata:
-  name: gigahost-cluster-issuer
-spec:
-  acme:
-    server: https://acme-v02.api.letsencrypt.org/directory
-    email: your-email@example.com
-    privateKeySecretRef:
-      name: gigahost-cluster-issuer-account-key
     solvers:
       - dns01:
           webhook:
@@ -143,208 +157,124 @@ spec:
             solverName: gigahost
             config:
               apiTokenSecretRef:
-                # For ClusterIssuer, secret must be in cert-manager namespace
                 name: gigahost-api-token
                 key: api-token
               ttl: 300
 ```
 
-**Important for ClusterIssuer**: The secret referenced must be in the `cert-manager` namespace.
+Repeat the Secret, Role, and RoleBinding pattern for each additional Issuer namespace. This avoids granting the webhook cluster-wide access to unrelated Secrets.
 
-Apply the Issuer:
+## Step 6: Request a certificate
 
-```bash
-kubectl apply -f issuer.yaml
-```
-
-## Step 5: Request a Certificate
-
-Create a Certificate resource:
-
-```yaml
-# certificate.yaml
-apiVersion: cert-manager.io/v1
-kind: Certificate
-metadata:
-  name: example-cert
-  namespace: default
-spec:
-  # Name of the secret where certificate will be stored
-  secretName: example-cert-tls
-  
-  # Reference to the issuer
-  issuerRef:
-    name: gigahost-issuer
-    kind: Issuer
-  
-  # Domains to include in the certificate
-  dnsNames:
-    - "example.com"
-    - "*.example.com"  # Wildcard domain
-  
-  # Certificate validity period
-  duration: 2160h # 90 days
-  renewBefore: 360h # 15 days before expiry
-```
-
-Apply the certificate:
+For the default ClusterIssuer, edit and apply `deploy/certificate-example.yaml`:
 
 ```bash
-kubectl apply -f certificate.yaml
+kubectl apply -f deploy/certificate-example.yaml
+kubectl get certificate wildcard-example-cert -w
 ```
 
-## Step 6: Verify Installation
+The example requests both `example.com` and `*.example.com`. Replace these with domains hosted in a Gigahost DNS zone you control.
 
-Check certificate status:
+For a namespaced Issuer, set `spec.issuerRef.kind` to `Issuer` and use the Issuer name and namespace from Step 5.
+
+Check issuance with:
 
 ```bash
-kubectl describe certificate example-cert
-```
-
-Check for successful issuance:
-
-```bash
-kubectl get certificate example-cert
-```
-
-Expected output:
-```
-NAME           READY   SECRET             AGE
-example-cert   True    example-cert-tls   5m
-```
-
-View webhook logs:
-
-```bash
+kubectl describe certificate wildcard-example-cert
+kubectl get challenge -A
 kubectl logs -n cert-manager deployment/certman-giga-webhook
 ```
 
-## Using the Certificate
+## Configuration Notes
 
-Once issued, the certificate is stored in the specified secret and can be used in your applications:
-
-### With an Ingress:
-
-```yaml
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: example-ingress
-spec:
-  tls:
-    - hosts:
-        - example.com
-        - "*.example.com"
-      secretName: example-cert-tls
-  rules:
-    - host: example.com
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: my-service
-                port:
-                  number: 80
-```
-
-### With a Service (LoadBalancer):
-
-```yaml
-apiVersion: v1
-kind: Service
-metadata:
-  name: my-service
-  annotations:
-    service.beta.kubernetes.io/aws-load-balancer-ssl-cert: example-cert-tls
-spec:
-  type: LoadBalancer
-  ports:
-    - port: 443
-      targetPort: 8080
-      protocol: TCP
-```
-
-## Troubleshooting
-
-### Certificate not issuing
-
-1. Check cert-manager logs:
-   ```bash
-   kubectl logs -n cert-manager deployment/cert-manager
-   ```
-
-2. Check webhook logs:
-   ```bash
-   kubectl logs -n cert-manager deployment/certman-giga-webhook
-   ```
-
-3. Check the CertificateRequest:
-   ```bash
-   kubectl get certificaterequest
-   kubectl describe certificaterequest <request-name>
-   ```
-
-4. Check the Challenge:
-   ```bash
-   kubectl get challenge
-   kubectl describe challenge <challenge-name>
-   ```
-
-### Common Issues
-
-- **"Secret not found"**: Ensure the API token secret exists in the correct namespace
-- **"Unauthorized"**: Verify your Gigahost API token is valid
-- **"DNS propagation timeout"**: Increase `propagationTimeout` in the solver config
-- **"Webhook not reachable"**: Check webhook service and deployment are running
-
-### Enable Debug Logging
-
-Update the webhook deployment to enable debug logging:
-
-```yaml
-env:
-  - name: GROUP_NAME
-    value: "acme.gigahost.no"
-  - name: LOG_LEVEL
-    value: "debug"
-```
+- `apiTokenSecretRef.key` defaults to `api-token` when omitted.
+- `ttl` defaults to 300 seconds.
+- `apiToken` can contain an inline token, but a Secret reference is strongly recommended.
+- `GROUP_NAME` defaults to `acme.gigahost.no`; keep it equal to the Issuer's `groupName`.
+- The solver name is `gigahost`.
+- There is no webhook `propagationTimeout` option. cert-manager performs its own DNS propagation checks.
 
 ## Monitoring
 
-The webhook exposes OpenTelemetry metrics that can be scraped by Prometheus:
+The API server exposes Prometheus metrics at `/metrics` on its HTTPS port, 443. The Gigahost series include:
 
-- `gigahost_dns_records_created_total` - Number of DNS records created
-- `gigahost_dns_records_deleted_total` - Number of DNS records deleted
-- `gigahost_api_call_duration_seconds` - API call duration histogram
+- `gigahost_dns_records_created_total`
+- `gigahost_dns_records_deleted_total`
+- `gigahost_api_call_duration_seconds_bucket`
+- `gigahost_api_call_duration_seconds_sum`
+- `gigahost_api_call_duration_seconds_count`
 
-Add a ServiceMonitor for Prometheus Operator:
+The endpoint uses the aggregated API server's authentication and authorization. A scrape without suitable credentials can receive 401 or 403; configure Prometheus using your cluster's standard aggregated API server scrape and CA settings.
+
+## Troubleshooting
+
+### APIService is not Available
+
+```bash
+kubectl describe apiservice v1alpha1.acme.gigahost.no
+kubectl get certificate -n cert-manager
+kubectl logs -n cert-manager deployment/certman-giga-webhook
+```
+
+Check that the serving certificate is Ready, the Service selects the webhook pod, and the CA injector is running.
+
+### Secret not found
+
+For a ClusterIssuer, verify the Secret is in cert-manager's cluster resource namespace. For a namespaced Issuer, verify it is in the Issuer namespace and that the RoleBinding grants `get` to the `certman-giga-webhook` ServiceAccount.
+
+### Gigahost returns Unauthorized
+
+Verify that the API key is active, has DNS read/write permission, and can access the zone. API keys can be restricted to specific zone IDs; see the [Gigahost API documentation](https://gigahost.no/en/api-dokumentasjon).
+
+### Certificate remains pending during DNS validation
+
+Confirm that the domain is delegated to Gigahost nameservers and that the TXT record is publicly visible:
+
+```bash
+dig TXT _acme-challenge.example.com
+```
+
+cert-manager performs the propagation check. The webhook does not accept a `propagationTimeout` field; allow for the configured TXT TTL and check the Challenge events for the current failure.
+
+### Enable debug logging
+
+Add cert-manager's verbosity flag to the container args in `deploy/deployment.yaml`:
 
 ```yaml
-apiVersion: monitoring.coreos.com/v1
-kind: ServiceMonitor
-metadata:
-  name: certman-giga-webhook
-  namespace: cert-manager
-spec:
-  selector:
-    matchLabels:
-      app: certman-giga-webhook
-  endpoints:
-    - port: https
-      scheme: https
-      tlsConfig:
-        insecureSkipVerify: true
+args:
+  - --tls-cert-file=/tls/tls.crt
+  - --tls-private-key-file=/tls/tls.key
+  - --v=4
 ```
+
+The webhook does not use a `LOG_LEVEL` environment variable.
+
+## Tests
+
+```bash
+make test
+make vet
+make lint
+```
+
+The default tests use a mocked Gigahost HTTP API and do not issue real certificates. Before production use, also run the cert-manager DNS-01 provider conformance suite against a disposable Gigahost zone and API key.
 
 ## Uninstallation
 
-To remove the webhook:
+Delete the webhook resources when they are no longer needed:
 
 ```bash
+kubectl delete -f deploy/apiservice.yaml
 kubectl delete -f deploy/deployment.yaml
 kubectl delete -f deploy/service.yaml
+kubectl delete -f deploy/pki.yaml
 kubectl delete -f deploy/rbac.yaml
+```
+
+Remove the API token Secret separately if it is no longer used:
+
+```bash
 kubectl delete secret gigahost-api-token -n cert-manager
 ```
+
+For a namespaced Issuer, also remove its namespace-specific Secret, Role, RoleBinding, Issuer, and Certificate resources.
