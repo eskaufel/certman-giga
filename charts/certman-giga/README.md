@@ -25,12 +25,13 @@ helm install my-release eskaufel/certman-giga --namespace cert-manager
 ```
 
 The webhook runs in the Helm release namespace (`--namespace`), which must
-already exist. The TLS secret must also be in that namespace. Set
-`certManager.namespace` to cert-manager's configured **cluster resource
-namespace** (the `--cluster-resource-namespace` setting, `cert-manager` by
-default). The chart creates its API token Secret, Role and RoleBinding there
-for ClusterIssuers, even when the webhook runs in another namespace. Existing
-token Secrets used by ClusterIssuers must be created there as well.
+already exist. The TLS secret must also be in that namespace. The chart places
+its API token Secret, Role and RoleBinding in the release namespace by default.
+For ClusterIssuers, this must match cert-manager's configured **cluster resource
+namespace** (`--cluster-resource-namespace`, `cert-manager` by default).
+If it differs from the release namespace, set `certManager.namespace` to that
+namespace. Existing token Secrets used by ClusterIssuers must be created there
+as well.
 
 For example, to run the webhook in `webhooks` while cert-manager uses `pki`
 as its cluster resource namespace:
@@ -51,6 +52,13 @@ namespace if it differs from `certManager.namespace`. Ensure the TLS Secret
 exists in the release namespace before upgrading; moving the workload may
 interrupt service.
 
+For upgrades from versions that defaulted `certManager.namespace` to
+`cert-manager`, set `certManager.namespace=cert-manager` explicitly if that
+is still the cluster resource namespace and the release is elsewhere.
+Otherwise the chart-managed token Secret and its RBAC move to the release
+namespace; ensure the token Secret and RBAC remain in cert-manager's cluster
+resource namespace to avoid interrupting ClusterIssuer operations.
+
 ## Configuration
 
 The following table lists the configurable parameters of the certman-giga chart and their default values.
@@ -70,7 +78,7 @@ The following table lists the configurable parameters of the certman-giga chart 
 | `gigahost.ttl` | DNS record TTL in seconds | `300` |
 | `gigahost.propagationTimeout` | DNS propagation timeout | `120` |
 | `tls.secretName` | TLS secret name | `""` (generated) |
-| `certManager.namespace` | cert-manager cluster resource namespace for ClusterIssuer Secrets and their RBAC | `cert-manager` |
+| `certManager.namespace` | cert-manager cluster resource namespace for ClusterIssuer Secrets and their RBAC | Release namespace |
 | `createIssuerExample` | Create example ClusterIssuer | `false` |
 | `issuerEmail` | Email for ACME account | `""` |
 

@@ -107,8 +107,9 @@ tls:
 
 # cert-manager configuration
 certManager:
-  # Cluster resource namespace configured in cert-manager (for ClusterIssuer secrets)
-  namespace: cert-manager
+  # Cluster resource namespace configured in cert-manager (for ClusterIssuer secrets).
+  # Defaults to the release namespace; set explicitly if cert-manager uses another namespace.
+  namespace: ""
 
 # Optional: Create an example ClusterIssuer
 createIssuerExample: false

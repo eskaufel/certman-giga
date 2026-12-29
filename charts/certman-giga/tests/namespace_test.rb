@@ -57,9 +57,16 @@ class NamespaceTest < Minitest::Test
     assert_equal secret.dig("metadata", "name"), ref.fetch("name")
   end
 
+  def test_cluster_resource_namespace_defaults_to_release_namespace
+    resources = render("webhooks", "--set", "gigahost.apiToken=test-token")
+    assert_namespaces(resources, "webhooks", "webhooks", "test-release-certman-giga")
+    assert_equal "webhooks", resource(resources, "Secret").dig("metadata", "namespace")
+  end
+
   def test_existing_secret_and_service_account_in_separate_namespace
     resources = render(
       "webhooks", "--set", "gigahost.apiTokenSecretRef.name=existing-token",
+      "--set", "certManager.namespace=cert-manager",
       "--set", "serviceAccount.name=custom-account"
     )
     assert_namespaces(resources, "webhooks", "cert-manager", "custom-account")

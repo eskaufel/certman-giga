@@ -48,8 +48,9 @@ helm install certman-giga oci://ghcr.io/eskaufel/charts/certman-giga \
 
 To install the webhook in another namespace, change `--namespace` and place
 its TLS Secret there. If cert-manager's cluster resource namespace differs
-from `cert-manager`, set `certManager.namespace` to that namespace and create
-the ClusterIssuer API token Secret there. See the [chart README](charts/certman-giga/README.md)
+from the release namespace, set `certManager.namespace` to that namespace and
+create the ClusterIssuer API token Secret there. cert-manager's cluster resource
+namespace defaults to `cert-manager`. See the [chart README](charts/certman-giga/README.md)
 for an example and upgrade considerations.
 
 ### Option B: Deploy using kubectl
@@ -133,7 +134,7 @@ The Helm chart is located in `charts/certman-giga/`. See the [chart README](char
 | `gigahost.groupName` | Webhook group name | `acme.gigahost.no` |
 | `gigahost.ttl` | DNS record TTL | `300` |
 | `tls.secretName` | TLS certificate secret | auto-generated |
-| `certManager.namespace` | cert-manager cluster resource namespace for ClusterIssuer Secrets and their RBAC | `cert-manager` |
+| `certManager.namespace` | cert-manager cluster resource namespace for ClusterIssuer Secrets and their RBAC | Release namespace |
 | `createIssuerExample` | Create example ClusterIssuer | `false` |
 
 ## Publishing
