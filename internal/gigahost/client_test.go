@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"go.opentelemetry.io/otel"
@@ -57,9 +56,9 @@ func TestClient_CreateTXTRecord(t *testing.T) {
 			createCalled := false
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
-				
+
 				switch {
-				case r.Method == "GET" && strings.Contains(r.URL.Path, "/dns/zones") && !strings.Contains(r.URL.Path, "/records"):
+				case r.Method == "GET" && r.URL.Path == "/dns/zones":
 					// Get zones endpoint
 					resp := DNSZonesResponse{
 						Data: []DNSZone{
@@ -69,8 +68,8 @@ func TestClient_CreateTXTRecord(t *testing.T) {
 					resp.Meta.Status = 200
 					resp.Meta.StatusMessage = "200 OK"
 					json.NewEncoder(w).Encode(resp)
-					
-				case r.Method == "GET" && strings.Contains(r.URL.Path, "/records"):
+
+				case r.Method == "GET" && r.URL.Path == "/dns/zones/123/records":
 					// List records endpoint
 					resp := DNSRecordsResponse{
 						Data: tt.existingRecords,
@@ -78,16 +77,26 @@ func TestClient_CreateTXTRecord(t *testing.T) {
 					resp.Meta.Status = 200
 					resp.Meta.StatusMessage = "200 OK"
 					json.NewEncoder(w).Encode(resp)
-					
-				case r.Method == "PUT" && strings.Contains(r.URL.Path, "/records"):
+
+				case r.Method == "POST" && r.URL.Path == "/dns/zones/123/records":
 					// Create record endpoint
+					var body DNSRecord
+					if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+						t.Errorf("failed to decode create request: %v", err)
+					}
+					if body.RecordName != tt.recordName || body.RecordType != "TXT" || body.RecordValue != tt.value || body.RecordTTL != tt.ttl {
+						t.Errorf("create request body = %#v, want name %q, type TXT, value %q, TTL %d", body, tt.recordName, tt.value, tt.ttl)
+					}
+					if got := r.Header.Get("Authorization"); got != "Bearer test-token" {
+						t.Errorf("Authorization header = %q, want Bearer test-token", got)
+					}
 					createCalled = true
 					w.WriteHeader(http.StatusCreated)
 					resp := APIResponse{}
 					resp.Meta.Status = 201
 					resp.Meta.StatusMessage = "201 Created"
 					json.NewEncoder(w).Encode(resp)
-					
+
 				default:
 					w.WriteHeader(http.StatusMethodNotAllowed)
 				}
@@ -178,9 +187,9 @@ func TestClient_DeleteTXTRecord(t *testing.T) {
 			deleteCalled := false
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
-				
+
 				switch {
-				case r.Method == "GET" && strings.Contains(r.URL.Path, "/dns/zones") && !strings.Contains(r.URL.Path, "/records"):
+				case r.Method == "GET" && r.URL.Path == "/dns/zones":
 					// Get zones endpoint
 					resp := DNSZonesResponse{
 						Data: []DNSZone{
@@ -190,8 +199,8 @@ func TestClient_DeleteTXTRecord(t *testing.T) {
 					resp.Meta.Status = 200
 					resp.Meta.StatusMessage = "200 OK"
 					json.NewEncoder(w).Encode(resp)
-					
-				case r.Method == "GET" && strings.Contains(r.URL.Path, "/records"):
+
+				case r.Method == "GET" && r.URL.Path == "/dns/zones/123/records":
 					// List records endpoint
 					resp := DNSRecordsResponse{
 						Data: tt.existingRecords,
@@ -199,12 +208,18 @@ func TestClient_DeleteTXTRecord(t *testing.T) {
 					resp.Meta.Status = 200
 					resp.Meta.StatusMessage = "200 OK"
 					json.NewEncoder(w).Encode(resp)
-					
-				case r.Method == "DELETE":
+
+				case r.Method == "DELETE" && r.URL.Path == "/dns/zones/123/records/rec123":
 					// Delete record endpoint
+					if got := r.URL.Query().Get("name"); got != tt.recordName {
+						t.Errorf("delete name query = %q, want %q", got, tt.recordName)
+					}
+					if got := r.URL.Query().Get("type"); got != "TXT" {
+						t.Errorf("delete type query = %q, want TXT", got)
+					}
 					deleteCalled = true
 					w.WriteHeader(http.StatusNoContent)
-					
+
 				default:
 					w.WriteHeader(http.StatusMethodNotAllowed)
 				}
@@ -225,6 +240,49 @@ func TestClient_DeleteTXTRecord(t *testing.T) {
 				t.Errorf("DeleteTXTRecord() deleteCalled = %v, expectDelete %v", deleteCalled, tt.expectDelete)
 			}
 		})
+	}
+}
+
+func TestClient_ListTXTRecordsAcceptsStringPriority(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.Path != "/dns/zones/123/records" {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{
+			"meta": {"status": 200, "status_message": "200 OK"},
+			"data": [
+				{
+					"record_id": "mx1",
+					"record_name": "@",
+					"record_type": "MX",
+					"record_value": "mail.example.com",
+					"record_ttl": 3600,
+					"record_priority": "10"
+				},
+				{
+					"record_id": "txt1",
+					"record_name": "_acme-challenge",
+					"record_type": "TXT",
+					"record_value": "test-value",
+					"record_ttl": 300,
+					"record_priority": null
+				}
+			]
+		}`))
+	}))
+	defer server.Close()
+
+	client := NewClient("test-token", nil)
+	client.baseURL = server.URL
+
+	records, err := client.listTXTRecords(context.Background(), "123", "_acme-challenge")
+	if err != nil {
+		t.Fatalf("listTXTRecords() error = %v", err)
+	}
+	if len(records) != 1 || records[0].RecordID != "txt1" {
+		t.Fatalf("listTXTRecords() = %#v, want only txt1", records)
 	}
 }
 
