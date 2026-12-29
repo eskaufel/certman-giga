@@ -20,9 +20,37 @@ A cert-manager DNS-01 webhook for Gigahost. It creates and removes TXT records t
 
 ## Installation
 
+### Option A: Install using Helm (Recommended)
+
+```bash
+# Add the Helm repository
+helm repo add eskaufel https://eskaufel.github.io/certman-giga
+helm repo update
+
+# Create API token secret
+kubectl create secret generic gigahost-api-token \
+  --from-literal=api-token=YOUR_GIGAHOST_API_TOKEN \
+  -n cert-manager
+
+# Install the chart
+helm install certman-giga eskaufel/certman-giga \
+  --set gigahost.apiTokenSecretRef.name=gigahost-api-token \
+  --namespace cert-manager
+```
+
+Or install directly from OCI registry:
+
+```bash
+helm install certman-giga oci://ghcr.io/eskaufel/charts/certman-giga \
+  --set gigahost.apiTokenSecretRef.name=gigahost-api-token \
+  --namespace cert-manager
+```
+
+### Option B: Deploy using kubectl
+
 The manifests use `certman-giga-webhook:latest` as a placeholder. Build and push the image to a registry accessible by the cluster, then replace the image in `deploy/deployment.yaml` before applying it.
 
-### 1. Install cert-manager
+#### 1. Install cert-manager
 
 ```bash
 kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.22.0/cert-manager.yaml
@@ -32,7 +60,7 @@ kubectl wait --for=condition=Available --timeout=300s -n cert-manager \
   deployment/cert-manager-cainjector
 ```
 
-### 2. Create the API token Secret
+#### 2. Create the API token Secret
 
 For the default ClusterIssuer example, create the Secret in cert-manager's cluster resource namespace (`cert-manager` by default):
 
@@ -46,7 +74,7 @@ Use a Gigahost API key rather than an interactive session token. See the [Gigaho
 
 For a namespaced Issuer, create the Secret in the Issuer's namespace and grant the webhook ServiceAccount `get` access to that Secret with a Role and RoleBinding in the same namespace. See [INSTALL.md](INSTALL.md) for the complete example.
 
-### 3. Deploy the webhook
+#### 3. Deploy the webhook
 
 ```bash
 kubectl apply -f deploy/rbac.yaml
@@ -67,7 +95,7 @@ kubectl get apiservice v1alpha1.acme.gigahost.no
 kubectl get certificate -n cert-manager
 ```
 
-### 4. Create a ClusterIssuer
+#### 4. Create a ClusterIssuer
 
 Edit `deploy/issuer-example.yaml` with your ACME email address, then apply it:
 
@@ -77,7 +105,7 @@ kubectl apply -f deploy/issuer-example.yaml
 
 The example uses a ClusterIssuer so its `gigahost-api-token` Secret is read from `cert-manager`. If cert-manager is configured with a different cluster resource namespace, place the Secret there and adjust the namespace-scoped RBAC accordingly.
 
-### 5. Request a certificate
+#### 5. Request a certificate
 
 Edit the DNS names in `deploy/certificate-example.yaml`, then apply it:
 
@@ -85,6 +113,34 @@ Edit the DNS names in `deploy/certificate-example.yaml`, then apply it:
 kubectl apply -f deploy/certificate-example.yaml
 kubectl get certificate -w
 ```
+
+## Helm Chart
+
+The Helm chart is located in `charts/certman-giga/`. See the [chart README](charts/certman-giga/README.md) for detailed configuration options.
+
+### Key Helm Values
+
+| Parameter | Description | Default |
+|-----------|-------------|---------|
+| `gigahost.apiTokenSecretRef.name` | Existing secret with API token | `""` |
+| `gigahost.apiToken` | API token (creates secret) | `""` |
+| `gigahost.groupName` | Webhook group name | `acme.gigahost.no` |
+| `gigahost.ttl` | DNS record TTL | `300` |
+| `tls.secretName` | TLS certificate secret | auto-generated |
+| `certManager.namespace` | cert-manager namespace | `cert-manager` |
+| `createIssuerExample` | Create example ClusterIssuer | `false` |
+
+## Publishing
+
+This project uses GitHub Actions to automatically publish:
+
+- **Docker images** to GitHub Container Registry (`ghcr.io/eskaufel/certman-giga`)
+- **Helm charts** to both GitHub Pages (`https://eskaufel.github.io/certman-giga`) and GHCR as OCI artifacts
+
+Publishing is triggered on:
+- Push to `main` branch
+- Git tags matching `v*` (e.g., `v1.0.0`)
+- Manual workflow dispatch
 
 ## Configuration
 

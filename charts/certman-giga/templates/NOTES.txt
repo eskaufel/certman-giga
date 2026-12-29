@@ -1,0 +1,25 @@
+Thank you for installing {{ .Chart.Name }}.
+
+Your release is named {{ .Release.Name }}.
+
+To learn more about the release, try:
+
+  $ helm status {{ .Release.Name }}
+  $ helm get all {{ .Release.Name }}
+
+The webhook is now deployed in namespace {{ .Values.certManager.namespace }}.
+
+Next steps:
+1. Create a Gigahost API token secret (if not using existing secret):
+   kubectl create secret generic gigahost-api-token \
+     --from-literal=api-token=YOUR_GIGAHOST_API_TOKEN \
+     -n {{ .Values.certManager.namespace }}
+
+2. Create a ClusterIssuer or Issuer referencing the webhook:
+   groupName: {{ .Values.gigahost.groupName }}
+   solverName: gigahost
+
+3. Request certificates using the issuer.
+
+For more information, visit:
+{{ .Chart.Home }}
