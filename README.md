@@ -137,6 +137,8 @@ This project uses GitHub Actions to automatically publish:
 - **Docker images** to GitHub Container Registry (`ghcr.io/eskaufel/certman-giga`)
 - **Helm charts** to both GitHub Pages (`https://eskaufel.github.io/certman-giga`) and GHCR as OCI artifacts
 
+Before publishing the Helm repository, a repository administrator must enable GitHub Pages in **Settings → Pages** and select **GitHub Actions** as the build and deployment source. After changing this setting, rerun the failed release workflow or dispatch it manually.
+
 Publishing is triggered on:
 - Push to `main` branch
 - Git tags matching `v*` (e.g., `v1.0.0`)
