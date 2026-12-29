@@ -1,0 +1,57 @@
+name: Helm Chart Test
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'charts/**'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'charts/**'
+
+jobs:
+  lint-and-test:
+    name: Lint and Test Helm Chart
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v3
+
+      - name: Lint Helm chart
+        run: |
+          helm lint charts/certman-giga
+
+      - name: Test Helm template rendering
+        run: |
+          helm template test-release charts/certman-giga \
+            --set gigahost.apiToken=test-token \
+            --set tls.secretName=test-tls-secret \
+            --namespace cert-manager
+
+      - name: Test Helm template with existing secret
+        run: |
+          helm template test-release charts/certman-giga \
+            --set gigahost.apiTokenSecretRef.name=existing-secret \
+            --set tls.secretName=test-tls-secret \
+            --namespace cert-manager
+
+      - name: Test Helm template with issuer example
+        run: |
+          helm template test-release charts/certman-giga \
+            --set gigahost.apiToken=test-token \
+            --set tls.secretName=test-tls-secret \
+            --set createIssuerExample=true \
+            --set issuerEmail=test@example.com \
+            --namespace cert-manager
+
+      - name: Package Helm chart
+        run: |
+          helm package charts/certman-giga --destination /tmp/helm-packages
+          ls -la /tmp/helm-packages/

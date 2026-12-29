@@ -1,0 +1,115 @@
+# Default values for certman-giga.
+# This is a YAML-formatted file.
+# Declare variables to be passed into your templates.
+
+replicaCount: 1
+
+image:
+  repository: ghcr.io/eskaufel/certman-giga
+  pullPolicy: IfNotPresent
+  tag: "latest"
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  # Specifies whether a service account should be created
+  create: true
+  # Annotations to add to the service account
+  annotations: {}
+  # The name of the service account to use.
+  # If not set and create is true, a name is generated using the fullname template
+  name: ""
+
+podAnnotations: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  fsGroup: 65532
+
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+  readOnlyRootFilesystem: true
+
+service:
+  type: ClusterIP
+  port: 443
+
+resources:
+  limits:
+    cpu: 200m
+    memory: 128Mi
+  requests:
+    cpu: 100m
+    memory: 64Mi
+
+livenessProbe:
+  httpGet:
+    scheme: HTTPS
+    path: /healthz
+    port: https
+  initialDelaySeconds: 10
+  periodSeconds: 10
+  timeoutSeconds: 5
+  successThreshold: 1
+  failureThreshold: 3
+
+readinessProbe:
+  httpGet:
+    scheme: HTTPS
+    path: /healthz
+    port: https
+  initialDelaySeconds: 5
+  periodSeconds: 5
+  timeoutSeconds: 3
+  successThreshold: 1
+  failureThreshold: 3
+
+nodeSelector: {}
+
+tolerations: []
+
+affinity: {}
+
+# Gigahost webhook configuration
+gigahost:
+  # Group name for the cert-manager webhook
+  groupName: acme.gigahost.no
+  
+  # API token configuration
+  # Option 1: Use existing secret (recommended)
+  apiTokenSecretRef:
+    name: ""
+    key: api-token
+  
+  # Option 2: Create secret with token (not recommended for production)
+  apiToken: ""
+  
+  # DNS record TTL in seconds
+  ttl: 300
+  
+  # Maximum time to wait for DNS propagation
+  propagationTimeout: 120
+
+# TLS certificate configuration for the webhook
+tls:
+  # Secret name containing TLS certificate and key
+  secretName: ""
+  # Certificate file name in the secret
+  certFile: tls.crt
+  # Private key file name in the secret
+  keyFile: tls.key
+
+# cert-manager configuration
+certManager:
+  # Namespace where cert-manager is installed
+  namespace: cert-manager
+
+# Optional: Create an example ClusterIssuer
+createIssuerExample: false
+issuerEmail: ""
