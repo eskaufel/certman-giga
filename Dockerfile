@@ -1,22 +1,21 @@
-FROM golang:1.21-alpine AS builder
+FROM golang:1.27.5-alpine AS builder
 
 WORKDIR /workspace
 
-# Copy go mod files
 COPY go.mod go.sum ./
 RUN go mod download
 
-# Copy source code
 COPY cmd/ cmd/
 COPY internal/ internal/
 
-# Build
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -a -o webhook ./cmd/webhook
+ARG TARGETOS=linux
+ARG TARGETARCH=amd64
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
+    go build -trimpath -ldflags="-s -w" -o webhook ./cmd/webhook
 
-# Use distroless as minimal base image
-FROM gcr.io/distroless/static:nonroot
+FROM gcr.io/distroless/static-debian13:nonroot
 WORKDIR /
-COPY --from=builder /workspace/webhook .
+COPY --from=builder /workspace/webhook /webhook
 USER 65532:65532
 
 ENTRYPOINT ["/webhook"]

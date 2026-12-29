@@ -1,4 +1,4 @@
-.PHONY: build test fmt vet lint docker-build deploy clean
+.PHONY: build test test-coverage fmt vet lint docker-build docker-push deploy clean deps test-integration
 
 # Variables
 IMAGE_NAME ?= certman-giga-webhook
@@ -27,7 +27,7 @@ vet:
 
 # Run linter (requires golangci-lint)
 lint:
-	golangci-lint run ./... || true
+	golangci-lint run --timeout=5m ./...
 
 # Build Docker image
 docker-build:
