@@ -1,40 +1,40 @@
 # certman-giga
 
-A cert-manager DNS-Validation webhook for Gigahost API that enables automatic SSL certificate issuance using DNS-01 ACME challenges.
+A cert-manager DNS-01 webhook for Gigahost. It creates and removes TXT records through the Gigahost API so cert-manager can issue and renew certificates, including wildcard certificates.
 
 ## Features
 
-- 🔐 DNS-01 challenge validation for wildcard certificates
-- 📊 OpenTelemetry instrumentation with metrics
-- 🚀 Kubernetes-native deployment
-- ✅ Comprehensive integration tests
-- 🔄 Automatic DNS record cleanup
-
-## Metrics
-
-The webhook exposes the following OpenTelemetry metrics:
-
-- `gigahost.dns.records.created` - Counter for DNS records created
-- `gigahost.dns.records.deleted` - Counter for DNS records deleted
-- `gigahost.api.call.duration` - Histogram of API call durations
+- DNS-01 challenge presentation and targeted cleanup
+- Idempotent challenge presentation for concurrent certificate requests
+- Kubernetes aggregated API service with cert-manager-issued serving certificates
+- OpenTelemetry instrumentation exposed through the API server's Prometheus endpoint
+- Unit tests with a mocked Gigahost API and real solver helper tests
 
 ## Prerequisites
 
-- Kubernetes cluster with cert-manager installed
-- Gigahost API token
-- Go 1.21+ (for development)
+- A Kubernetes version supported by the installed cert-manager release
+- cert-manager v1.22.x, including its CA injector
+- A Gigahost API key with read/write permission for DNS zones
+- Go 1.27.5 or newer for development
+- Docker or another OCI image builder for container builds
 
 ## Installation
 
-### 1. Deploy the webhook
+The manifests use `certman-giga-webhook:latest` as a placeholder. Build and push the image to a registry accessible by the cluster, then replace the image in `deploy/deployment.yaml` before applying it.
+
+### 1. Install cert-manager
 
 ```bash
-kubectl apply -f deploy/rbac.yaml
-kubectl apply -f deploy/service.yaml
-kubectl apply -f deploy/deployment.yaml
+kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.22.0/cert-manager.yaml
+kubectl wait --for=condition=Available --timeout=300s -n cert-manager \
+  deployment/cert-manager \
+  deployment/cert-manager-webhook \
+  deployment/cert-manager-cainjector
 ```
 
-### 2. Create API token secret
+### 2. Create the API token Secret
+
+For the default ClusterIssuer example, create the Secret in cert-manager's cluster resource namespace (`cert-manager` by default):
 
 ```bash
 kubectl create secret generic gigahost-api-token \
@@ -42,109 +42,112 @@ kubectl create secret generic gigahost-api-token \
   -n cert-manager
 ```
 
-### 3. Create an Issuer or ClusterIssuer
+Use a Gigahost API key rather than an interactive session token. See the [Gigahost API documentation](https://gigahost.no/en/api-dokumentasjon) for API-key permissions and rotation.
 
-```yaml
-apiVersion: cert-manager.io/v1
-kind: Issuer
-metadata:
-  name: gigahost-issuer
-  namespace: default
-spec:
-  acme:
-    server: https://acme-v02.api.letsencrypt.org/directory
-    email: your-email@example.com
-    privateKeySecretRef:
-      name: gigahost-issuer-account-key
-    solvers:
-      - dns01:
-          webhook:
-            groupName: acme.gigahost.no
-            solverName: gigahost
-            config:
-              apiTokenSecretRef:
-                name: gigahost-api-token
-                key: api-token
-              ttl: 300
+For a namespaced Issuer, create the Secret in the Issuer's namespace and grant the webhook ServiceAccount `get` access to that Secret with a Role and RoleBinding in the same namespace. See [INSTALL.md](INSTALL.md) for the complete example.
+
+### 3. Deploy the webhook
+
+```bash
+kubectl apply -f deploy/rbac.yaml
+kubectl apply -f deploy/pki.yaml
+kubectl apply -f deploy/service.yaml
+kubectl apply -f deploy/deployment.yaml
+kubectl apply -f deploy/apiservice.yaml
 ```
 
-### 4. Request a certificate
+`deploy/pki.yaml` creates a private CA and the serving certificate. `deploy/apiservice.yaml` registers `v1alpha1.acme.gigahost.no` and uses cert-manager's CA injector to populate its CA bundle.
 
-```yaml
-apiVersion: cert-manager.io/v1
-kind: Certificate
-metadata:
-  name: example-cert
-  namespace: default
-spec:
-  secretName: example-cert-tls
-  issuerRef:
-    name: gigahost-issuer
-  dnsNames:
-    - "example.com"
-    - "*.example.com"
+Verify the deployment and API service:
+
+```bash
+kubectl wait --for=condition=Available --timeout=300s \
+  -n cert-manager deployment/certman-giga-webhook
+kubectl get apiservice v1alpha1.acme.gigahost.no
+kubectl get certificate -n cert-manager
 ```
 
-## Configuration Options
+### 4. Create a ClusterIssuer
+
+Edit `deploy/issuer-example.yaml` with your ACME email address, then apply it:
+
+```bash
+kubectl apply -f deploy/issuer-example.yaml
+```
+
+The example uses a ClusterIssuer so its `gigahost-api-token` Secret is read from `cert-manager`. If cert-manager is configured with a different cluster resource namespace, place the Secret there and adjust the namespace-scoped RBAC accordingly.
+
+### 5. Request a certificate
+
+Edit the DNS names in `deploy/certificate-example.yaml`, then apply it:
+
+```bash
+kubectl apply -f deploy/certificate-example.yaml
+kubectl get certificate -w
+```
+
+## Configuration
+
+The webhook reads its API group from `GROUP_NAME`, defaulting to `acme.gigahost.no`. The Issuer's `groupName` and `solverName` must match the deployment and the solver name `gigahost`.
 
 | Field | Description | Default |
 |-------|-------------|---------|
-| `apiToken` | Gigahost API token (not recommended, use secret) | - |
-| `apiTokenSecretRef` | Reference to Kubernetes secret containing API token | - |
-| `apiTokenSecretRef.name` | Name of the secret | - |
-| `apiTokenSecretRef.key` | Key in the secret | `api-token` |
-| `ttl` | TTL for DNS records in seconds | 300 |
-| `propagationTimeout` | Maximum time to wait for DNS propagation | 120 |
+| `apiToken` | Inline Gigahost API token; avoid in shared or production Issuers | - |
+| `apiTokenSecretRef.name` | Name of the Secret containing the API token | - |
+| `apiTokenSecretRef.key` | Key within the Secret | `api-token` |
+| `ttl` | TTL for created TXT records in seconds | `300` |
+
+Either `apiToken` or `apiTokenSecretRef.name` is required. Secret references are resolved in the namespace supplied by cert-manager: the Issuer namespace for a namespaced Issuer, or the configured cluster resource namespace for a ClusterIssuer.
+
+DNS propagation checks are performed by cert-manager. The webhook does not support a `propagationTimeout` configuration field.
+
+## Metrics
+
+The aggregated API server exposes Prometheus metrics over its HTTPS port (`443`) at `/metrics`. Use your cluster's authenticated and authorized scrape configuration for aggregated API servers.
+
+| OpenTelemetry instrument | Prometheus metric |
+|--------------------------|-------------------|
+| `gigahost.dns.records.created` | `gigahost_dns_records_created_total` |
+| `gigahost.dns.records.deleted` | `gigahost_dns_records_deleted_total` |
+| `gigahost.api.call.duration` | `gigahost_api_call_duration_seconds` |
+
+The duration metric is a histogram and also produces the usual `_bucket`, `_sum`, and `_count` series.
 
 ## Development
 
-### Build
-
 ```bash
 make build
-```
-
-### Run tests
-
-```bash
 make test
-```
-
-### Build Docker image
-
-```bash
+make vet
+make lint
 make docker-build
 ```
 
-### Run linter
-
-```bash
-make lint
-```
+`make deploy` applies the RBAC, PKI, Service, Deployment, and APIService manifests. It does not build or push the image, create the API token Secret, or create an Issuer.
 
 ## Architecture
 
-The webhook implements the cert-manager DNS provider interface with two main operations:
+The solver implements cert-manager's `webhook.Solver` interface:
 
-1. **Present**: Creates a TXT record for ACME challenge validation
-2. **CleanUp**: Removes the TXT record after validation
+1. `Present` resolves the challenge's relative TXT record name and creates the record if the same value is not already present.
+2. `CleanUp` deletes only records matching both the challenge name and key, preserving concurrent challenges.
+3. Kubernetes and Gigahost calls use the context supplied with the cert-manager challenge request.
 
-The implementation includes:
-- Gigahost API client with retry logic
-- OpenTelemetry instrumentation for observability
-- Kubernetes RBAC for secure secret access
-- Integration tests with mocked API
+The deployment registers an aggregated `APIService`, not an admission webhook. cert-manager submits challenge payloads to the `gigahost` resource in the `acme.gigahost.no` API group.
 
-## API Documentation
+## Gigahost API
 
-The webhook uses the Gigahost API (base URL: `https://api.gigahost.no/api/v0`):
-- `GET /dns/zones` - List DNS zones
-- `GET /dns/zones/{zone_id}/records` - List DNS records for a zone
-- `PUT /dns/zones/{zone_id}/records` - Create DNS record
-- `DELETE /dns/zones/{zone_id}/records/{record_id}` - Delete DNS record
+The client uses base URL `https://api.gigahost.no/api/v0`, Bearer authentication, and JSON request bodies:
 
-See the [official Gigahost API documentation](https://gigahost.no/api-dokumentasjon) for more details.
+- `GET /dns/zones` - list DNS zones
+- `GET /dns/zones/{zone_id}/records` - list records in a zone
+- `POST /dns/zones/{zone_id}/records` - create a DNS record
+- `DELETE /dns/zones/{zone_id}/records/{record_id}?name={record_name}&type=TXT` - delete a specific record
+
+The `name` and `type` query parameters are required by Gigahost for deletion. Record names are relative to the zone, and TXT values are sent without surrounding quotes.
+
+See the current [Gigahost DNS API reference](https://docs.gigahost.no/api/dns) and [API examples](https://docs.gigahost.no/api/examples).
 
 ## License
 
-See LICENSE file for details.
+See the LICENSE file for details.
