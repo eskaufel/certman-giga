@@ -13,15 +13,43 @@ A Helm chart for deploying the certman-giga cert-manager webhook for Gigahost DN
 To install the chart with the release name `my-release`:
 
 ```bash
-helm install my-release oci://ghcr.io/eskaufel/charts/certman-giga
+helm install my-release oci://ghcr.io/eskaufel/charts/certman-giga \
+  --namespace cert-manager
 ```
 
 Or from the GitHub Pages repository:
 
 ```bash
 helm repo add eskaufel https://eskaufel.github.io/certman-giga
-helm install my-release eskaufel/certman-giga
+helm install my-release eskaufel/certman-giga --namespace cert-manager
 ```
+
+The webhook runs in the Helm release namespace (`--namespace`), which must
+already exist. The TLS secret must also be in that namespace. Set
+`certManager.namespace` to cert-manager's configured **cluster resource
+namespace** (the `--cluster-resource-namespace` setting, `cert-manager` by
+default). The chart creates its API token Secret, Role and RoleBinding there
+for ClusterIssuers, even when the webhook runs in another namespace. Existing
+token Secrets used by ClusterIssuers must be created there as well.
+
+For example, to run the webhook in `webhooks` while cert-manager uses `pki`
+as its cluster resource namespace:
+
+```bash
+helm install my-release oci://ghcr.io/eskaufel/charts/certman-giga \
+  --namespace webhooks --create-namespace \
+  --set certManager.namespace=pki \
+  --set gigahost.apiTokenSecretRef.name=gigahost-api-token
+```
+
+For namespaced Issuers, the token Secret belongs in the Issuer's namespace;
+grant the webhook ServiceAccount access there separately as described in
+[INSTALL.md](../../INSTALL.md).
+
+On upgrades from earlier chart versions, workloads move to the release
+namespace if it differs from `certManager.namespace`. Ensure the TLS Secret
+exists in the release namespace before upgrading; moving the workload may
+interrupt service.
 
 ## Configuration
 
@@ -42,7 +70,7 @@ The following table lists the configurable parameters of the certman-giga chart 
 | `gigahost.ttl` | DNS record TTL in seconds | `300` |
 | `gigahost.propagationTimeout` | DNS propagation timeout | `120` |
 | `tls.secretName` | TLS secret name | `""` (generated) |
-| `certManager.namespace` | cert-manager namespace | `cert-manager` |
+| `certManager.namespace` | cert-manager cluster resource namespace for ClusterIssuer Secrets and their RBAC | `cert-manager` |
 | `createIssuerExample` | Create example ClusterIssuer | `false` |
 | `issuerEmail` | Email for ACME account | `""` |
 
@@ -58,6 +86,7 @@ kubectl create secret generic gigahost-api-token \
 
 # Install the chart
 helm install certman-giga oci://ghcr.io/eskaufel/charts/certman-giga \
+  --namespace cert-manager \
   --set gigahost.apiTokenSecretRef.name=gigahost-api-token
 ```
 
@@ -65,6 +94,7 @@ helm install certman-giga oci://ghcr.io/eskaufel/charts/certman-giga \
 
 ```bash
 helm install certman-giga oci://ghcr.io/eskaufel/charts/certman-giga \
+  --namespace cert-manager \
   --set gigahost.apiToken=YOUR_TOKEN
 ```
 
@@ -72,6 +102,7 @@ helm install certman-giga oci://ghcr.io/eskaufel/charts/certman-giga \
 
 ```bash
 helm install certman-giga oci://ghcr.io/eskaufel/charts/certman-giga \
+  --namespace cert-manager \
   --set gigahost.apiTokenSecretRef.name=gigahost-api-token \
   --set createIssuerExample=true \
   --set issuerEmail=your-email@example.com
@@ -80,5 +111,5 @@ helm install certman-giga oci://ghcr.io/eskaufel/charts/certman-giga \
 ## Uninstalling the Chart
 
 ```bash
-helm uninstall my-release
+helm uninstall my-release --namespace cert-manager
 ```

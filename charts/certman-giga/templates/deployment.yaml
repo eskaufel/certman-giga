@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ include "certman-giga.fullname" . }}
-  namespace: {{ .Values.certManager.namespace }}
+  namespace: {{ .Release.Namespace }}
   labels:
     {{- include "certman-giga.labels" . | nindent 4 }}
 spec:

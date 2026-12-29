@@ -51,6 +51,9 @@ jobs:
             --set issuerEmail=test@example.com \
             --namespace cert-manager
 
+      - name: Test namespace rendering
+        run: ruby charts/certman-giga/tests/namespace_test.rb
+
       - name: Package Helm chart
         run: |
           helm package charts/certman-giga --destination /tmp/helm-packages
