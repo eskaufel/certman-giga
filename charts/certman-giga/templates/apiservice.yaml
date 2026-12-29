@@ -1,0 +1,21 @@
+apiVersion: apiregistration.k8s.io/v1
+kind: APIService
+metadata:
+  name: v1alpha1.{{ .Values.gigahost.groupName }}
+  labels:
+    {{- include "certman-giga.labels" . | nindent 4 }}
+  annotations:
+    {{- if .Values.tls.create }}
+    cert-manager.io/inject-ca-from: {{ printf "%s/%s-serving" .Release.Namespace (include "certman-giga.fullname" .) | quote }}
+    {{- else }}
+    cert-manager.io/inject-ca-from-secret: {{ printf "%s/%s" .Release.Namespace (include "certman-giga.tlsSecretName" .) | quote }}
+    {{- end }}
+spec:
+  group: {{ .Values.gigahost.groupName | quote }}
+  version: v1alpha1
+  groupPriorityMinimum: 1000
+  versionPriority: 15
+  service:
+    name: {{ include "certman-giga.fullname" . }}
+    namespace: {{ .Release.Namespace }}
+    port: {{ .Values.service.port }}

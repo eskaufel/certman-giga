@@ -46,8 +46,10 @@ helm install certman-giga oci://ghcr.io/eskaufel/charts/certman-giga \
   --namespace cert-manager
 ```
 
-To install the webhook in another namespace, change `--namespace` and place
-its TLS Secret there. If cert-manager's cluster resource namespace differs
+The chart uses cert-manager's self-signed issuer to create a private CA and
+webhook serving certificate automatically; no existing TLS certificate or DNS
+validation is needed. cert-manager and its CA injector must already be running.
+To install the webhook in another namespace, change `--namespace`. If cert-manager's cluster resource namespace differs
 from the release namespace, set `certManager.namespace` to that namespace and
 create the ClusterIssuer API token Secret there. cert-manager's cluster resource
 namespace defaults to `cert-manager`. See the [chart README](charts/certman-giga/README.md)
@@ -133,7 +135,8 @@ The Helm chart is located in `charts/certman-giga/`. See the [chart README](char
 | `gigahost.apiToken` | API token (creates secret) | `""` |
 | `gigahost.groupName` | Webhook group name | `acme.gigahost.no` |
 | `gigahost.ttl` | DNS record TTL | `300` |
-| `tls.secretName` | TLS certificate secret | auto-generated |
+| `tls.create` | Create a private CA and serving certificate with cert-manager | `true` |
+| `tls.secretName` | Serving certificate Secret name | release fullname + `-webhook-tls` |
 | `certManager.namespace` | cert-manager cluster resource namespace for ClusterIssuer Secrets and their RBAC | Release namespace |
 | `createIssuerExample` | Create example ClusterIssuer | `false` |
 

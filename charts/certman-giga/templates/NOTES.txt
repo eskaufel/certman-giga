@@ -8,6 +8,13 @@ To learn more about the release, try:
   $ helm get all {{ .Release.Name }} -n {{ .Release.Namespace }}
 
 The webhook is deployed in namespace {{ .Release.Namespace }}.
+{{- if .Values.tls.create }}
+cert-manager will create the internal TLS Secret {{ include "certman-giga.tlsSecretName" . }}
+and inject its CA into the APIService. No public certificate is required.
+{{- else }}
+Ensure the serving Secret {{ include "certman-giga.tlsSecretName" . }} has
+ca.crt and the cert-manager.io/allow-direct-injection: "true" annotation.
+{{- end }}
 
 Next steps:
 1. For a ClusterIssuer, create a Gigahost API token secret in cert-manager's

@@ -1,0 +1,55 @@
+{{- if .Values.tls.create }}
+{{- $name := include "certman-giga.fullname" . }}
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ $name }}-selfsign
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "certman-giga.labels" . | nindent 4 }}
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $name }}-ca
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "certman-giga.labels" . | nindent 4 }}
+spec:
+  secretName: {{ $name }}-ca
+  duration: 43800h
+  issuerRef:
+    name: {{ $name }}-selfsign
+  commonName: certman-giga-ca
+  isCA: true
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ $name }}-ca
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "certman-giga.labels" . | nindent 4 }}
+spec:
+  ca:
+    secretName: {{ $name }}-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $name }}-serving
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "certman-giga.labels" . | nindent 4 }}
+spec:
+  secretName: {{ include "certman-giga.tlsSecretName" . }}
+  duration: 8760h
+  issuerRef:
+    name: {{ $name }}-ca
+  dnsNames:
+    - {{ $name | quote }}
+    - {{ printf "%s.%s" $name .Release.Namespace | quote }}
+    - {{ printf "%s.%s.svc" $name .Release.Namespace | quote }}
+{{- end }}

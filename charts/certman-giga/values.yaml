@@ -98,7 +98,10 @@ gigahost:
 
 # TLS certificate configuration for the webhook
 tls:
-  # Secret name containing TLS certificate and key
+  # Create a private CA and serving certificate using cert-manager.
+  # Set false to use an existing Secret with ca.crt and direct CA injection enabled.
+  create: true
+  # Secret name containing TLS certificate and key.
   secretName: ""
   # Certificate file name in the secret
   certFile: tls.crt
@@ -110,6 +113,9 @@ certManager:
   # Cluster resource namespace configured in cert-manager (for ClusterIssuer secrets).
   # Defaults to the release namespace; set explicitly if cert-manager uses another namespace.
   namespace: ""
+  # Namespace and name of the cert-manager controller ServiceAccount.
+  serviceAccountNamespace: cert-manager
+  serviceAccountName: cert-manager
 
 # Optional: Create an example ClusterIssuer
 createIssuerExample: false
