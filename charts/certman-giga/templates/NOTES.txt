@@ -4,13 +4,14 @@ Your release is named {{ .Release.Name }}.
 
 To learn more about the release, try:
 
-  $ helm status {{ .Release.Name }}
-  $ helm get all {{ .Release.Name }}
+  $ helm status {{ .Release.Name }} -n {{ .Release.Namespace }}
+  $ helm get all {{ .Release.Name }} -n {{ .Release.Namespace }}
 
-The webhook is now deployed in namespace {{ .Values.certManager.namespace }}.
+The webhook is deployed in namespace {{ .Release.Namespace }}.
 
 Next steps:
-1. Create a Gigahost API token secret (if not using existing secret):
+1. For a ClusterIssuer, create a Gigahost API token secret in cert-manager's
+   cluster resource namespace (if not already using an existing or chart-created secret):
    kubectl create secret generic gigahost-api-token \
      --from-literal=api-token=YOUR_GIGAHOST_API_TOKEN \
      -n {{ .Values.certManager.namespace }}
