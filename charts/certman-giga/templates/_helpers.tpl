@@ -6,6 +6,13 @@ Expand the name of the chart.
 {{- end }}
 
 {{/*
+Webhook serving Secret name.
+*/}}
+{{- define "certman-giga.tlsSecretName" -}}
+{{- default (printf "%s-webhook-tls" (include "certman-giga.fullname" .)) .Values.tls.secretName }}
+{{- end }}
+
+{{/*
 Create a default fully qualified app name.
 */}}
 {{- define "certman-giga.fullname" -}}

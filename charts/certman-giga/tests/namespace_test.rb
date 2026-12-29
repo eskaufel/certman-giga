@@ -18,9 +18,11 @@ class NamespaceTest < Minitest::Test
     end.compact
   end
 
-  def resource(resources, kind)
-    matches = resources.select { |item| item["kind"] == kind }
-    assert_equal 1, matches.length, "expected exactly one #{kind}"
+  def resource(resources, kind, name = nil)
+    matches = resources.select do |item|
+      item["kind"] == kind && (name.nil? || item.dig("metadata", "name") == name)
+    end
+    assert_equal 1, matches.length, "expected exactly one #{kind} #{name}"
     matches.first
   end
 
@@ -28,11 +30,11 @@ class NamespaceTest < Minitest::Test
     %w[Deployment Service ServiceAccount ConfigMap].each do |kind|
       assert_equal release_namespace, resource(resources, kind).dig("metadata", "namespace")
     end
-    %w[Role RoleBinding].each do |kind|
-      assert_equal cluster_namespace, resource(resources, kind).dig("metadata", "namespace")
-    end
+    assert_equal cluster_namespace, resource(resources, "Role").dig("metadata", "namespace")
+    assert_equal cluster_namespace, resource(resources, "RoleBinding", "test-release-certman-giga:secret-reader").dig("metadata", "namespace")
     %w[RoleBinding ClusterRoleBinding].each do |kind|
-      subject = resource(resources, kind).fetch("subjects").first
+      name = kind == "RoleBinding" ? "secret-reader" : "auth-delegator"
+      subject = resource(resources, kind, "test-release-certman-giga:#{name}").fetch("subjects").first
       assert_equal account_name, subject.fetch("name")
       assert_equal release_namespace, subject.fetch("namespace")
     end
@@ -74,5 +76,39 @@ class NamespaceTest < Minitest::Test
     issuer = resource(resources, "ClusterIssuer")
     ref = issuer.dig("spec", "acme", "solvers", 0, "dns01", "webhook", "config", "apiTokenSecretRef")
     assert_equal "existing-token", ref.fetch("name")
+  end
+
+  def test_managed_pki_registers_service_and_grants_access
+    resources = render("webhooks", "--set", "gigahost.groupName=custom.example",
+      "--set", "tls.secretName=serving-tls", "--set", "service.port=8443",
+      "--set", "certManager.serviceAccountNamespace=controllers")
+    name = "test-release-certman-giga"
+    serving = resource(resources, "Certificate", "#{name}-serving")
+    assert_equal "webhooks", serving.dig("metadata", "namespace")
+    assert_equal "serving-tls", serving.dig("spec", "secretName")
+    assert_includes serving.dig("spec", "dnsNames"), "#{name}.webhooks.svc"
+    assert_equal "#{name}-ca", serving.dig("spec", "issuerRef", "name")
+    assert_equal true, resource(resources, "Certificate", "#{name}-ca").dig("spec", "isCA")
+    assert_equal({}, resource(resources, "Issuer", "#{name}-selfsign").dig("spec", "selfSigned"))
+    assert_equal "#{name}-ca", resource(resources, "Issuer", "#{name}-ca").dig("spec", "ca", "secretName")
+    deployment = resource(resources, "Deployment")
+    assert_equal "serving-tls", deployment.dig("spec", "template", "spec", "volumes", 0, "secret", "secretName")
+    api = resource(resources, "APIService")
+    assert_equal "v1alpha1.custom.example", api.dig("metadata", "name")
+    assert_equal "webhooks/#{name}-serving", api.dig("metadata", "annotations", "cert-manager.io/inject-ca-from")
+    assert_equal({ "name" => name, "namespace" => "webhooks", "port" => 8443 }, api.dig("spec", "service"))
+    binding = resource(resources, "ClusterRoleBinding", "#{name}:domain-solver")
+    assert_equal "controllers", binding.dig("subjects", 0, "namespace")
+    role = resource(resources, "ClusterRole", "#{name}:domain-solver")
+    assert_equal ["custom.example"], role.dig("rules", 0, "apiGroups")
+    assert_equal "kube-system", resource(resources, "RoleBinding", "#{name}:webhook-authentication-reader").dig("metadata", "namespace")
+  end
+
+  def test_existing_serving_secret_uses_direct_ca_injection
+    resources = render("webhooks", "--set", "tls.create=false", "--set", "tls.secretName=existing-tls")
+    assert_empty resources.select { |item| %w[Certificate Issuer].include?(item["kind"]) }
+    api = resource(resources, "APIService")
+    assert_equal "webhooks/existing-tls", api.dig("metadata", "annotations", "cert-manager.io/inject-ca-from-secret")
+    refute api.dig("metadata", "annotations").key?("cert-manager.io/inject-ca-from")
   end
 end

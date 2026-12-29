@@ -55,7 +55,14 @@ spec:
       volumes:
         - name: certs
           secret:
-            secretName: {{ .Values.tls.secretName | default (printf "%s-webhook-tls" (include "certman-giga.fullname" .)) }}
+            secretName: {{ include "certman-giga.tlsSecretName" . }}
+            {{- if .Values.tls.create }}
+            items:
+              - key: tls.crt
+                path: {{ .Values.tls.certFile | quote }}
+              - key: tls.key
+                path: {{ .Values.tls.keyFile | quote }}
+            {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
