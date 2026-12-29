@@ -10,6 +10,13 @@ import (
 	"go.opentelemetry.io/otel"
 )
 
+func encodeResponse(t *testing.T, w http.ResponseWriter, response interface{}) {
+	t.Helper()
+	if err := json.NewEncoder(w).Encode(response); err != nil {
+		t.Errorf("failed to encode response: %v", err)
+	}
+}
+
 func TestClient_CreateTXTRecord(t *testing.T) {
 	tests := []struct {
 		name            string
@@ -67,7 +74,7 @@ func TestClient_CreateTXTRecord(t *testing.T) {
 					}
 					resp.Meta.Status = 200
 					resp.Meta.StatusMessage = "200 OK"
-					json.NewEncoder(w).Encode(resp)
+					encodeResponse(t, w, resp)
 
 				case r.Method == "GET" && r.URL.Path == "/dns/zones/123/records":
 					// List records endpoint
@@ -76,7 +83,7 @@ func TestClient_CreateTXTRecord(t *testing.T) {
 					}
 					resp.Meta.Status = 200
 					resp.Meta.StatusMessage = "200 OK"
-					json.NewEncoder(w).Encode(resp)
+					encodeResponse(t, w, resp)
 
 				case r.Method == "POST" && r.URL.Path == "/dns/zones/123/records":
 					// Create record endpoint
@@ -95,7 +102,7 @@ func TestClient_CreateTXTRecord(t *testing.T) {
 					resp := APIResponse{}
 					resp.Meta.Status = 201
 					resp.Meta.StatusMessage = "201 Created"
-					json.NewEncoder(w).Encode(resp)
+					encodeResponse(t, w, resp)
 
 				default:
 					w.WriteHeader(http.StatusMethodNotAllowed)
@@ -198,7 +205,7 @@ func TestClient_DeleteTXTRecord(t *testing.T) {
 					}
 					resp.Meta.Status = 200
 					resp.Meta.StatusMessage = "200 OK"
-					json.NewEncoder(w).Encode(resp)
+					encodeResponse(t, w, resp)
 
 				case r.Method == "GET" && r.URL.Path == "/dns/zones/123/records":
 					// List records endpoint
@@ -207,7 +214,7 @@ func TestClient_DeleteTXTRecord(t *testing.T) {
 					}
 					resp.Meta.Status = 200
 					resp.Meta.StatusMessage = "200 OK"
-					json.NewEncoder(w).Encode(resp)
+					encodeResponse(t, w, resp)
 
 				case r.Method == "DELETE" && r.URL.Path == "/dns/zones/123/records/rec123":
 					// Delete record endpoint
@@ -293,7 +300,7 @@ func TestClient_APIError(t *testing.T) {
 		resp := APIResponse{}
 		resp.Meta.Status = 401
 		resp.Meta.StatusMessage = "Unauthorized"
-		json.NewEncoder(w).Encode(resp)
+		encodeResponse(t, w, resp)
 	}))
 	defer server.Close()
 
