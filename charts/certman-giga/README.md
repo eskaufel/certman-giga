@@ -53,6 +53,44 @@ For namespaced Issuers, the token Secret belongs in the Issuer's namespace;
 grant the webhook ServiceAccount access there separately as described in
 [INSTALL.md](../../INSTALL.md).
 
+### cert-manager controller permissions
+
+The chart grants the cert-manager controller permission to create challenge
+requests in the webhook API group. The binding defaults to the `cert-manager`
+ServiceAccount in the webhook's release namespace. Its name follows
+cert-manager's default Helm naming convention, using `certManager.releaseName`
+(which defaults to `cert-manager`). Set it and, if different from the webhook's
+release namespace, the controller namespace to match your cert-manager
+installation:
+
+```bash
+helm upgrade <release-name> oci://ghcr.io/eskaufel/charts/certman-giga \
+  --namespace <release-namespace> --reuse-values \
+  --set certManager.serviceAccountNamespace=certman \
+  --set certManager.releaseName=certman \
+  --set certManager.serviceAccountName=""
+```
+
+This derives the name `certman-cert-manager`. Set
+`certManager.serviceAccountName` explicitly instead if cert-manager uses
+`nameOverride`, `fullnameOverride`, or a custom ServiceAccount. An explicit
+name takes precedence over `releaseName`; clear any previously set name to
+use the derived name. Replace the example values with your installation's.
+On upgrades, the namespace now defaults to the webhook release namespace
+instead of `cert-manager`. Set `certManager.serviceAccountNamespace` explicitly
+if the controller is elsewhere. Previously saved values, including those
+retained by `--reuse-values`, continue to take precedence.
+Check the permission (impersonation requires appropriate Kubernetes privileges):
+
+```bash
+kubectl auth can-i create gigahost.acme.gigahost.no \
+  --as=system:serviceaccount:certman:certman-cert-manager
+```
+
+The result should be `yes`. The `certManager.namespace` value controls the
+cluster resource namespace for Secrets; it does not select the controller
+ServiceAccount.
+
 On upgrades from earlier chart versions, workloads move to the release
 namespace if it differs from `certManager.namespace`. Certificate issuance
 and moving the workload may interrupt service. If you already manage the
@@ -75,8 +113,6 @@ the keys named by `tls.certFile` and `tls.keyFile`, plus `ca.crt`; the certifica
 `cert-manager.io/allow-direct-injection: "true"` to the Secret so the
 cert-manager CA injector can copy `ca.crt` into the APIService. You are
 responsible for issuing and renewing this certificate and its CA.
-Set `certManager.serviceAccountNamespace` and `certManager.serviceAccountName`
-if the cert-manager controller uses a non-default ServiceAccount.
 
 Check bootstrap status with:
 
@@ -114,8 +150,9 @@ The following table lists the configurable parameters of the certman-giga chart 
 | `tls.secretName` | Serving Secret name | `""` (release fullname + `-webhook-tls`) |
 | `tls.certFile` / `tls.keyFile` | Certificate and key filenames in the Secret (or mount paths when `tls.create=true`) | `tls.crt` / `tls.key` |
 | `certManager.namespace` | cert-manager cluster resource namespace for ClusterIssuer Secrets and their RBAC | Release namespace |
-| `certManager.serviceAccountNamespace` | Namespace of the cert-manager controller ServiceAccount | `cert-manager` |
-| `certManager.serviceAccountName` | Name of the cert-manager controller ServiceAccount | `cert-manager` |
+| `certManager.releaseName` | Helm release name of cert-manager, used to derive its controller ServiceAccount name | `cert-manager` |
+| `certManager.serviceAccountNamespace` | Namespace of the cert-manager controller ServiceAccount | Release namespace |
+| `certManager.serviceAccountName` | Override the derived cert-manager controller ServiceAccount name | `""` (derived) |
 | `createIssuerExample` | Create example ClusterIssuer | `false` |
 | `issuerEmail` | Email for ACME account | `""` |
 

@@ -56,6 +56,11 @@ For a namespaced Issuer, use the Issuer namespace instead; see Step 5.
 
 Apply the resources in this order:
 
+The `domain-solver` ClusterRoleBinding in `deploy/rbac.yaml` targets the
+`cert-manager` ServiceAccount in the `cert-manager` namespace. If your
+cert-manager controller uses a different ServiceAccount, edit that binding's
+subject name and namespace before applying the manifest.
+
 ```bash
 kubectl apply -f deploy/rbac.yaml
 kubectl apply -f deploy/pki.yaml
@@ -207,6 +212,26 @@ The API server exposes Prometheus metrics at `/metrics` on its HTTPS port, 443. 
 The endpoint uses the aggregated API server's authentication and authorization. A scrape without suitable credentials can receive 401 or 403; configure Prometheus using your cluster's standard aggregated API server scrape and CA settings.
 
 ## Troubleshooting
+
+### cert-manager is forbidden from creating gigahost challenges
+
+The `domain-solver` ClusterRoleBinding must target the ServiceAccount named in
+the error, not the webhook's ServiceAccount. For a Helm installation, set
+`certManager.serviceAccountNamespace` and `certManager.releaseName` (or
+`certManager.serviceAccountName` for a custom name)
+as described in the [chart README](charts/certman-giga/README.md#cert-manager-controller-permissions).
+For the plain manifests, update the subject in `deploy/rbac.yaml` and reapply it.
+
+For example, verify the account `certman/certman-cert-manager` with:
+
+```bash
+kubectl auth can-i create gigahost.acme.gigahost.no \
+  --as=system:serviceaccount:certman:certman-cert-manager
+```
+
+The result should be `yes`; the caller needs impersonation privileges to run
+this check. cert-manager uses `create` for both presenting and cleaning up
+challenges.
 
 ### APIService is not Available
 

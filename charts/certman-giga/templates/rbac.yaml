@@ -80,8 +80,8 @@ roleRef:
   name: {{ include "certman-giga.fullname" . }}:domain-solver
 subjects:
   - kind: ServiceAccount
-    name: {{ .Values.certManager.serviceAccountName }}
-    namespace: {{ .Values.certManager.serviceAccountNamespace }}
+    name: {{ include "certman-giga.certManagerServiceAccountName" . | quote }}
+    namespace: {{ default .Release.Namespace .Values.certManager.serviceAccountNamespace | quote }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
