@@ -6,6 +6,8 @@ metadata:
   labels:
     app: certman-giga-webhook
 ---
+# ClusterIssuer credentials are read from cert-manager's cluster resource namespace.
+# For a namespaced Issuer, create an equivalent Role and RoleBinding in the Issuer namespace.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -16,7 +18,7 @@ metadata:
 rules:
   - apiGroups: [""]
     resources: ["secrets"]
-    verbs: ["get", "list", "watch"]
+    verbs: ["get"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -34,28 +36,62 @@ subjects:
     name: certman-giga-webhook
     namespace: cert-manager
 ---
+# Allow the aggregated API server to read the requestheader CA configuration.
 apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
+kind: RoleBinding
 metadata:
-  name: certman-giga-webhook:flowcontrol-solver
+  name: certman-giga-webhook:webhook-authentication-reader
+  namespace: kube-system
   labels:
     app: certman-giga-webhook
-rules:
-  - apiGroups: ["flowcontrol.apiserver.k8s.io"]
-    resources: ["prioritylevelconfigurations", "flowschemas"]
-    verbs: ["list", "watch"]
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: extension-apiserver-authentication-reader
+subjects:
+  - kind: ServiceAccount
+    name: certman-giga-webhook
+    namespace: cert-manager
 ---
+# Delegate authentication and authorization decisions to the core API server.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
-  name: certman-giga-webhook:flowcontrol-solver
+  name: certman-giga-webhook:auth-delegator
   labels:
     app: certman-giga-webhook
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: certman-giga-webhook:flowcontrol-solver
+  name: system:auth-delegator
 subjects:
   - kind: ServiceAccount
     name: certman-giga-webhook
+    namespace: cert-manager
+---
+# Allow cert-manager to submit challenge payloads to this solver.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: certman-giga-webhook:domain-solver
+  labels:
+    app: certman-giga-webhook
+rules:
+  - apiGroups: ["acme.gigahost.no"]
+    resources: ["*"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: certman-giga-webhook:domain-solver
+  labels:
+    app: certman-giga-webhook
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: certman-giga-webhook:domain-solver
+subjects:
+  - kind: ServiceAccount
+    name: cert-manager
     namespace: cert-manager

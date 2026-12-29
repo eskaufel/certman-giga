@@ -41,8 +41,10 @@ docker-push: docker-build
 # Deploy to Kubernetes
 deploy:
 	kubectl apply -f deploy/rbac.yaml
+	kubectl apply -f deploy/pki.yaml
 	kubectl apply -f deploy/service.yaml
 	kubectl apply -f deploy/deployment.yaml
+	kubectl apply -f deploy/apiservice.yaml
 
 # Clean build artifacts
 clean:
