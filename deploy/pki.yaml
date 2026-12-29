@@ -1,0 +1,58 @@
+---
+# Create a self-signed issuer for the webhook's private CA.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: certman-giga-webhook-selfsign
+  namespace: cert-manager
+  labels:
+    app: certman-giga-webhook
+spec:
+  selfSigned: {}
+---
+# Create the CA used to sign the webhook serving certificate.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: certman-giga-webhook-ca
+  namespace: cert-manager
+  labels:
+    app: certman-giga-webhook
+spec:
+  secretName: certman-giga-webhook-ca
+  duration: 43800h # 5 years
+  issuerRef:
+    name: certman-giga-webhook-selfsign
+  commonName: ca.certman-giga-webhook.cert-manager
+  isCA: true
+---
+# Issue serving certificates from the private CA.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: certman-giga-webhook-ca
+  namespace: cert-manager
+  labels:
+    app: certman-giga-webhook
+spec:
+  ca:
+    secretName: certman-giga-webhook-ca
+---
+# Create the certificate mounted by the webhook Deployment.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: certman-giga-webhook-webhook-tls
+  namespace: cert-manager
+  labels:
+    app: certman-giga-webhook
+spec:
+  secretName: certman-giga-webhook-webhook-tls
+  duration: 8760h # 1 year
+  issuerRef:
+    name: certman-giga-webhook-ca
+  dnsNames:
+    - certman-giga-webhook
+    - certman-giga-webhook.cert-manager
+    - certman-giga-webhook.cert-manager.svc
+    - certman-giga-webhook.cert-manager.svc.cluster.local

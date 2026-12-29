@@ -1,0 +1,16 @@
+apiVersion: apiregistration.k8s.io/v1
+kind: APIService
+metadata:
+  name: v1alpha1.acme.gigahost.no
+  labels:
+    app: certman-giga-webhook
+  annotations:
+    cert-manager.io/inject-ca-from: cert-manager/certman-giga-webhook-webhook-tls
+spec:
+  group: acme.gigahost.no
+  groupPriorityMinimum: 1000
+  versionPriority: 15
+  service:
+    name: certman-giga-webhook
+    namespace: cert-manager
+  version: v1alpha1

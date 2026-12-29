@@ -7,7 +7,7 @@ spec:
   secretName: wildcard-example-cert-tls
   issuerRef:
     name: gigahost-issuer
-    kind: Issuer
+    kind: ClusterIssuer
   dnsNames:
     - "example.com"
     - "*.example.com"

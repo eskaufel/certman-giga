@@ -1,16 +1,18 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 
 	extapi "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/component-base/metrics/legacyregistry"
 
+	"github.com/cert-manager/cert-manager/pkg/acme/webhook"
 	"github.com/cert-manager/cert-manager/pkg/acme/webhook/apis/acme/v1alpha1"
 	"github.com/cert-manager/cert-manager/pkg/acme/webhook/cmd"
 	cmmeta "github.com/cert-manager/cert-manager/pkg/apis/meta/v1"
@@ -53,7 +55,7 @@ func main() {
 
 func setupOTEL() error {
 	// Set up Prometheus exporter for metrics
-	exporter, err := prometheus.New()
+	exporter, err := prometheus.New(prometheus.WithRegisterer(legacyregistry.Registerer()))
 	if err != nil {
 		return fmt.Errorf("failed to create prometheus exporter: %w", err)
 	}
@@ -64,15 +66,16 @@ func setupOTEL() error {
 	return nil
 }
 
-type gigahostDNSProviderSolver struct{
-	kubeClient *kubernetes.Clientset
+type gigahostDNSProviderSolver struct {
+	kubeClient kubernetes.Interface
 }
 
+var _ webhook.Solver = (*gigahostDNSProviderSolver)(nil)
+
 type gigahostDNSProviderConfig struct {
-	APIToken           string                   `json:"apiToken"`
-	APITokenSecretRef  cmmeta.SecretKeySelector `json:"apiTokenSecretRef"`
-	TTL                int                      `json:"ttl,omitempty"`
-	PropagationTimeout int                      `json:"propagationTimeout,omitempty"`
+	APIToken          string                   `json:"apiToken"`
+	APITokenSecretRef cmmeta.SecretKeySelector `json:"apiTokenSecretRef"`
+	TTL               int                      `json:"ttl,omitempty"`
 }
 
 func (c *gigahostDNSProviderSolver) Name() string {
@@ -80,7 +83,7 @@ func (c *gigahostDNSProviderSolver) Name() string {
 }
 
 func (c *gigahostDNSProviderSolver) Present(ch *v1alpha1.ChallengeRequest) error {
-	ctx := context.Background()
+	ctx := ch.Context()
 	ctx, span := tracer.Start(ctx, "Present")
 	defer span.End()
 
@@ -112,7 +115,7 @@ func (c *gigahostDNSProviderSolver) Present(ch *v1alpha1.ChallengeRequest) error
 }
 
 func (c *gigahostDNSProviderSolver) CleanUp(ch *v1alpha1.ChallengeRequest) error {
-	ctx := context.Background()
+	ctx := ch.Context()
 	ctx, span := tracer.Start(ctx, "CleanUp")
 	defer span.End()
 
@@ -161,8 +164,12 @@ func (c *gigahostDNSProviderSolver) getAPIToken(ch *v1alpha1.ChallengeRequest, c
 		key = "api-token"
 	}
 
+	if c.kubeClient == nil {
+		return "", fmt.Errorf("kubernetes client is not initialized")
+	}
+
 	secret, err := c.kubeClient.CoreV1().Secrets(ch.ResourceNamespace).Get(
-		context.Background(),
+		ch.Context(),
 		cfg.APITokenSecretRef.Name,
 		metav1.GetOptions{},
 	)
@@ -181,17 +188,21 @@ func (c *gigahostDNSProviderSolver) getAPIToken(ch *v1alpha1.ChallengeRequest, c
 }
 
 func (c *gigahostDNSProviderSolver) extractRecordName(fqdn, zone string) string {
-	if idx := len(fqdn) - len(zone); idx > 0 {
-		return fqdn[:idx-1]
+	fqdn = strings.TrimSuffix(fqdn, ".")
+	zone = strings.TrimSuffix(zone, ".")
+	if zone == "" || fqdn == zone {
+		return "@"
+	}
+
+	suffix := "." + zone
+	if strings.HasSuffix(fqdn, suffix) {
+		return strings.TrimSuffix(fqdn, suffix)
 	}
 	return "@"
 }
 
 func (c *gigahostDNSProviderSolver) extractZoneName(zone string) string {
-	if len(zone) > 0 && zone[len(zone)-1] == '.' {
-		return zone[:len(zone)-1]
-	}
-	return zone
+	return strings.TrimSuffix(zone, ".")
 }
 
 func loadConfig(cfgJSON *extapi.JSON) (*gigahostDNSProviderConfig, error) {
