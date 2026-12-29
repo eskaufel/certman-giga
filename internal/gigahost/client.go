@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	neturl "net/url"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -34,12 +35,13 @@ type Client struct {
 
 // DNSRecord represents a DNS record in Gigahost API
 type DNSRecord struct {
-	RecordID       string  `json:"record_id,omitempty"`
-	RecordName     string  `json:"record_name"`
-	RecordType     string  `json:"record_type"`
-	RecordValue    string  `json:"record_value"`
-	RecordTTL      int     `json:"record_ttl"`
-	RecordPriority *int    `json:"record_priority,omitempty"`
+	RecordID    string `json:"record_id,omitempty"`
+	RecordName  string `json:"record_name"`
+	RecordType  string `json:"record_type"`
+	RecordValue string `json:"record_value"`
+	RecordTTL   int    `json:"record_ttl"`
+	// RecordPriority is raw because the API returns either a number or a string.
+	RecordPriority json.RawMessage `json:"record_priority,omitempty"`
 }
 
 // DNSZone represents a DNS zone in Gigahost API
@@ -153,10 +155,10 @@ func (c *Client) CreateTXTRecord(ctx context.Context, zoneName, recordName, valu
 		}
 	}
 
-	// Create the record using PUT request
+	// Create the record using the JSON API endpoint.
 	url := fmt.Sprintf("%s/dns/zones/%s/records", c.baseURL, zoneID)
-	
-	// Build request body as form data
+
+	// Build the JSON request body.
 	data := map[string]interface{}{
 		"record_name":  recordName,
 		"record_type":  "TXT",
@@ -164,7 +166,7 @@ func (c *Client) CreateTXTRecord(ctx context.Context, zoneName, recordName, valu
 		"record_ttl":   ttl,
 	}
 
-	if err := c.doRequest(ctx, "PUT", url, data, nil); err != nil {
+	if err := c.doRequest(ctx, "POST", url, data, nil); err != nil {
 		return err
 	}
 
@@ -209,11 +211,11 @@ func (c *Client) DeleteTXTRecord(ctx context.Context, zoneName, recordName, valu
 	deleted := false
 	for _, record := range records {
 		if record.RecordValue == value {
-			// According to the API docs, we use POST to update/delete records
-			// To delete, we would need to know what parameters to send
-			// For now, let's assume we need to use a DELETE-like operation
-			url := fmt.Sprintf("%s/dns/zones/%s/records/%s", c.baseURL, zoneID, record.RecordID)
-			if err := c.doRequest(ctx, "DELETE", url, nil, nil); err != nil {
+			query := neturl.Values{}
+			query.Set("name", record.RecordName)
+			query.Set("type", record.RecordType)
+			endpoint := fmt.Sprintf("%s/dns/zones/%s/records/%s?%s", c.baseURL, zoneID, record.RecordID, query.Encode())
+			if err := c.doRequest(ctx, "DELETE", endpoint, nil, nil); err != nil {
 				return err
 			}
 			deleted = true
@@ -239,7 +241,7 @@ func (c *Client) DeleteTXTRecord(ctx context.Context, zoneName, recordName, valu
 // getZoneID retrieves the zone ID for a given zone name
 func (c *Client) getZoneID(ctx context.Context, zoneName string) (string, error) {
 	url := fmt.Sprintf("%s/dns/zones", c.baseURL)
-	
+
 	var response DNSZonesResponse
 	if err := c.doRequest(ctx, "GET", url, nil, &response); err != nil {
 		return "", err
@@ -258,7 +260,7 @@ func (c *Client) getZoneID(ctx context.Context, zoneName string) (string, error)
 // listTXTRecords lists all TXT records for a zone with optional name filter
 func (c *Client) listTXTRecords(ctx context.Context, zoneID, recordName string) ([]DNSRecord, error) {
 	url := fmt.Sprintf("%s/dns/zones/%s/records", c.baseURL, zoneID)
-	
+
 	var response DNSRecordsResponse
 	if err := c.doRequest(ctx, "GET", url, nil, &response); err != nil {
 		return nil, err
@@ -270,7 +272,7 @@ func (c *Client) listTXTRecords(ctx context.Context, zoneID, recordName string) 
 		if record.RecordType != "TXT" {
 			continue
 		}
-		
+
 		if recordName == "" || recordName == "@" {
 			if record.RecordName == "@" || record.RecordName == "" {
 				filtered = append(filtered, record)
@@ -320,7 +322,7 @@ func (c *Client) doRequest(ctx context.Context, method, url string, reqBody, res
 		// Try to parse as API response with meta field
 		var apiResp APIResponse
 		if err := json.Unmarshal(respData, &apiResp); err == nil {
-			return fmt.Errorf("API request failed: %s (status: %d)", 
+			return fmt.Errorf("API request failed: %s (status: %d)",
 				apiResp.Meta.StatusMessage, apiResp.Meta.Status)
 		}
 		// Fallback to generic error
